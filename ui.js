@@ -1,0 +1,253 @@
+// Compact floating toolbar + selection inspector + help/shortcuts.
+import { boxes, links } from './objects'
+import { curvature } from './math'
+import { onSelectionChange, applyCanvasTheme, render } from './render'
+import { record, canUndo, canRedo } from './history'
+import { rebuildBox } from './box'
+import {
+  canvasColors,
+  canvasTheme,
+  toggleUiTheme,
+  toggleCanvasTheme,
+} from './theme'
+import {
+  rgbHex,
+  addBoxCentered,
+  editBox,
+  deleteSelected,
+  linkSelected,
+  unlinkSelected,
+  resetOrientation,
+  cycleCurvature,
+  toggleGrid,
+  toggleSurface,
+  toggleFogView,
+  setBoxColor,
+  setBoxFontSize,
+  setLinkColor,
+  undoAction,
+  redoAction,
+  newDiagram,
+  saveDiagram,
+  loadDiagram,
+  exportImage,
+} from './actions'
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag)
+  if (className) {
+    node.className = className
+  }
+  if (text !== undefined) {
+    node.textContent = text
+  }
+  return node
+}
+
+const button = (label, title, onClick) => {
+  const node = el('button', 'tool-btn', label)
+  node.type = 'button'
+  node.title = title
+  node.addEventListener('click', onClick)
+  return node
+}
+
+const separator = () => el('span', 'tool-sep')
+
+let toastTimer = null
+const toast = message => {
+  let node = document.getElementById('geodetic-toast')
+  if (!node) {
+    node = el('div', 'toast')
+    node.id = 'geodetic-toast'
+    document.body.append(node)
+  }
+  node.textContent = message
+  node.classList.add('visible')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => node.classList.remove('visible'), 2000)
+}
+
+export const initUi = () => {
+  const toolbar = el('div', 'toolbar')
+  toolbar.id = 'geodetic-toolbar'
+
+  const curvatureButton = button(
+    'H',
+    'Curvature: hyperbolic — click to cycle',
+    cycleCurvature
+  )
+  const uiButton = button('UI', 'Toggle interface theme', () => {
+    toggleUiTheme()
+    refresh()
+  })
+  const canvasButton = button('Canvas', 'Toggle canvas theme', () => {
+    toggleCanvasTheme()
+    applyCanvasTheme()
+    render()
+    refresh()
+  })
+  const undoButton = button('Undo', 'Undo (history)', undoAction)
+  const redoButton = button('Redo', 'Redo (history)', redoAction)
+
+  const fileInput = el('input')
+  fileInput.type = 'file'
+  fileInput.accept = '.json,application/json'
+  fileInput.hidden = true
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0]
+    if (file) {
+      toast(
+        (await loadDiagram(file))
+          ? `Loaded ${file.name}`
+          : 'Could not load that diagram'
+      )
+    }
+    fileInput.value = ''
+  })
+
+  toolbar.append(
+    button('Add', 'Add a box at the centre', addBoxCentered),
+    button('Edit', 'Edit the selected box (double-click also works)', () => {
+      const box = boxes.find(box => box.selected)
+      if (box) {
+        editBox(box)
+      }
+    }),
+    button('Del', 'Delete selected boxes and links', deleteSelected),
+    button('Link', 'Link all selected boxes', linkSelected),
+    button('Unlink', 'Unlink selected boxes', unlinkSelected),
+    separator(),
+    undoButton,
+    redoButton,
+    separator(),
+    curvatureButton,
+    button('Grid', 'Toggle the grid (g)', toggleGrid),
+    button('Surface', 'Toggle the surface (s)', toggleSurface),
+    button('Fog', 'Toggle fog (f)', toggleFogView),
+    button('Reset', 'Reset selected boxes orientation (r)', resetOrientation),
+    separator(),
+    button('New', 'Restore the sample diagram', () => {
+      newDiagram()
+      toast('New diagram')
+    }),
+    button('Save', 'Download the diagram as JSON', () => {
+      saveDiagram()
+      toast('Diagram saved')
+    }),
+    button('Open', 'Load a diagram from a JSON file', () => fileInput.click()),
+    button('PNG', 'Export the canvas as a PNG image', () => {
+      exportImage()
+      toast('PNG exported')
+    }),
+    separator(),
+    uiButton,
+    canvasButton,
+    button('?', 'Show keyboard and touch shortcuts', () => {
+      help.hidden = !help.hidden
+    })
+  )
+
+  const panel = el('div', 'panel inspector')
+  panel.id = 'geodetic-inspector'
+  const panelTitle = el('div', 'panel-title', 'Selection')
+  const textRow = el('div', 'field-row')
+  const textInput = el('input')
+  textInput.type = 'text'
+  textInput.title = 'Box text'
+  textInput.addEventListener('change', () => {
+    const box = boxes.find(box => box.selected)
+    if (box && textInput.value && textInput.value !== box.text) {
+      record()
+      box.text = textInput.value
+      rebuildBox(box)
+      render()
+    }
+  })
+  textRow.append(el('label', null, 'Text'), textInput)
+
+  const colorRow = el('div', 'field-row')
+  const colorInput = el('input')
+  colorInput.type = 'color'
+  colorInput.addEventListener('change', () => setBoxColor(colorInput.value))
+  colorRow.append(el('label', null, 'Box'), colorInput)
+
+  const sizeRow = el('div', 'field-row')
+  const sizeInput = el('input')
+  sizeInput.type = 'range'
+  sizeInput.min = '128'
+  sizeInput.max = '512'
+  sizeInput.step = '16'
+  const sizeValue = el('span', 'field-value', '256')
+  sizeInput.addEventListener('change', () => setBoxFontSize(sizeInput.value))
+  sizeInput.addEventListener('input', () => {
+    sizeValue.textContent = sizeInput.value
+  })
+  sizeRow.append(el('label', null, 'Size'), sizeInput, sizeValue)
+
+  const linkRow = el('div', 'field-row')
+  const linkInput = el('input')
+  linkInput.type = 'color'
+  linkInput.addEventListener('change', () => setLinkColor(linkInput.value))
+  linkRow.append(el('label', null, 'Link'), linkInput)
+
+  const hint = el(
+    'div',
+    'field-hint',
+    'Link colour applies to selected links, or all links if none is selected.'
+  )
+  panel.append(panelTitle, textRow, colorRow, sizeRow, linkRow, hint)
+
+  const help = el('div', 'panel help')
+  help.id = 'geodetic-help'
+  help.hidden = true
+  help.innerHTML = `
+    <div class="panel-title">Shortcuts</div>
+    <p><b>Drag</b> move / rotate &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
+    <p><b>Click</b> select &nbsp; <b>Shift</b> add &nbsp; <b>Ctrl</b> toggle</p>
+    <p><b>Double-click</b> add or edit a box</p>
+    <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
+    <p><b>L / U</b> link / unlink &nbsp; <b>R</b> reset orientation</p>
+    <p><b>C</b> camera controls &nbsp; <b>V</b> cycle curvature</p>
+    <p><b>G / S / F</b> grid / surface / fog</p>
+    <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>
+    <p>Touch: long-press a screen quadrant for view controls.</p>`
+
+  const refresh = () => {
+    const chosenBoxes = boxes.filter(box => box.selected)
+    const chosenLinks = links.filter(link => link.selected)
+    panel.hidden = !chosenBoxes.length && !chosenLinks.length
+
+    panelTitle.textContent = `${chosenBoxes.length} box${
+      chosenBoxes.length === 1 ? '' : 'es'
+    }, ${chosenLinks.length} link${chosenLinks.length === 1 ? '' : 's'}`
+    if (document.activeElement !== textInput) {
+      textInput.value = chosenBoxes.length === 1 ? chosenBoxes[0].text : ''
+      textInput.disabled = chosenBoxes.length !== 1
+    }
+    if (chosenBoxes.length && document.activeElement !== colorInput) {
+      colorInput.value = rgbHex(chosenBoxes[0].color)
+    }
+    if (chosenBoxes.length && document.activeElement !== sizeInput) {
+      sizeInput.value = String(chosenBoxes[0].fontSize ?? 256)
+      sizeValue.textContent = sizeInput.value
+    }
+    if (document.activeElement !== linkInput) {
+      linkInput.value = rgbHex(
+        chosenLinks[0]?.color ?? canvasColors[canvasTheme].line
+      )
+    }
+
+    const labels = { '-1': 'H', 0: 'E', 1: 'S' }
+    curvatureButton.textContent = labels[curvature] ?? 'H'
+    curvatureButton.title = `Curvature: ${curvature} — click to cycle`
+    uiButton.textContent = `UI: ${document.documentElement.dataset.uiTheme === 'dark' ? 'D' : 'L'}`
+    canvasButton.textContent = `Canvas: ${canvasTheme === 'dark' ? 'D' : 'L'}`
+    undoButton.disabled = !canUndo()
+    redoButton.disabled = !canRedo()
+  }
+
+  document.body.append(toolbar, panel, help, fileInput)
+  onSelectionChange(refresh)
+  refresh()
+}

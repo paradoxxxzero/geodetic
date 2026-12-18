@@ -1,14 +1,33 @@
 import interact from 'interactjs'
 import { Vector2 } from 'three'
-import { addBox, removeBox, changeBoxText } from './box'
-import { addLink, removeLink } from './link'
-import { curvatureRotate, getPoints, setCurvature, curvature } from './math'
-import { camera, controls, raycaster, render, reset, scene } from './render'
+import {
+  addBoxAt,
+  editBox,
+  deleteSelected,
+  linkSelected,
+  unlinkSelected,
+  resetOrientation,
+  cycleCurvature,
+  toggleGrid,
+  toggleSurface,
+  toggleFogView,
+  undoAction,
+  redoAction,
+} from './actions'
 import { boxes, links } from './objects'
+import { curvatureRotate, surfacePoint } from './math'
+import { camera, controls, raycaster, render } from './render'
 import { surface } from './surface'
-import { grid } from './grid'
+import { record } from './history'
 
 export const interactions = () => {
+  const pointer = (x, y) => {
+    const p = new Vector2()
+    p.x = (2 * x) / window.innerWidth - 1
+    p.y = 1 - (2 * y) / window.innerHeight
+    return p
+  }
+
   const rotate = d => {
     const all = boxes.every(box => !box.selected)
     boxes.forEach(({ points, center, selected }) => {
@@ -18,45 +37,61 @@ export const interactions = () => {
       }
     })
   }
-  window.rotate = rotate
 
   const select = (x, y, shiftKey, ctrlKey, noUnselect) => {
-    const p = new Vector2()
-    p.x = (2 * x) / window.innerWidth - 1
-    p.y = 1 - (2 * y) / window.innerHeight
-    const selected = boxes.filter(box => box.selected)
+    const selected = [...boxes, ...links].filter(object => object.selected)
 
     if (!shiftKey && !ctrlKey && (!noUnselect || selected.length === 1)) {
-      selected.forEach(box => {
-        box.selected = false
+      selected.forEach(object => {
+        object.selected = false
       })
     }
     if (selected.length > 1 && !(shiftKey || ctrlKey) && noUnselect) {
       return
     }
-    raycaster.setFromCamera(p, camera)
-    const intersections = raycaster.intersectObjects(boxes.map(box => box.mesh))
-    if (intersections.length) {
-      const [{ object }] = intersections
 
-      const box = boxes.find(box => box.mesh === object)
+    raycaster.setFromCamera(pointer(x, y), camera)
+    // Non-recursive: a box border is a child of its mesh and is not selectable.
+    const boxHits = raycaster.intersectObjects(
+      boxes.map(box => box.mesh),
+      false
+    )
+    if (boxHits.length) {
+      const box = boxes.find(box => box.mesh === boxHits[0].object)
       box.selected = ctrlKey ? !box.selected : true
+      return
+    }
+
+    const linkHits = raycaster.intersectObjects(
+      links.map(link => link.line),
+      false
+    )
+    if (linkHits.length) {
+      const link = links.find(link => link.line === linkHits[0].object)
+      link.selected = ctrlKey ? !link.selected : true
     }
   }
 
+  // Start in "move the diagram" mode; "c" hands control to OrbitControls.
   controls.enabled = false
+  let dragRecorded = false
 
   interact('#c3d')
     .draggable({
       inertia: true,
       listeners: {
         start: e => {
+          dragRecorded = false
           select(e.x0, e.y0, e.shiftKey, e.ctrlKey, true)
           render()
         },
         move: e => {
           const r = e.ctrlKey ? 0.5 : e.altKey ? 0.25 : 1
           if (!controls.enabled) {
+            if (!dragRecorded) {
+              record()
+              dragRecorded = true
+            }
             const s = Math.min(window.innerWidth, window.innerHeight) * 0.9 * r
             rotate([-e.dx / s, -e.dy / s])
             render()
@@ -67,151 +102,108 @@ export const interactions = () => {
     })
     .on('tap', e => {
       if (e.altKey) {
-        const p = new Vector2()
-        p.x = (2 * e.x) / window.innerWidth - 1
-        p.y = 1 - (2 * e.y) / window.innerHeight
-        raycaster.setFromCamera(p, camera)
+        raycaster.setFromCamera(pointer(e.x, e.y), camera)
         raycaster.intersectObject(surface).forEach(({ point }) => {
-          console.log(point.x, point.y, point.z)
+          console.log(surfacePoint(point))
         })
         return
       }
       select(e.x, e.y, e.shiftKey, e.ctrlKey)
       render()
     })
-    .on('doubletap', e => {
-      const p = new Vector2()
-      p.x = (2 * e.x) / window.innerWidth - 1
-      p.y = 1 - (2 * e.y) / window.innerHeight
-
-      raycaster.setFromCamera(p, camera)
-      const intersectBoxes = raycaster.intersectObjects(
-        boxes.map(box => box.mesh)
+    .on('doubletap', async e => {
+      raycaster.setFromCamera(pointer(e.x, e.y), camera)
+      const boxHits = raycaster.intersectObjects(
+        boxes.map(box => box.mesh),
+        false
       )
-      if (intersectBoxes.length) {
-        const [{ object }] = intersectBoxes
-        const box = boxes.find(box => box.mesh === object)
-        const text = prompt(`Text for "${box.text}" box?`, box.text)
-        if (!text) {
-          return
-        }
-        changeBoxText(box, text)
+      if (boxHits.length) {
+        const box = boxes.find(box => box.mesh === boxHits[0].object)
+        await editBox(box)
       } else {
-        raycaster.intersectObject(surface).forEach(({ point }) => {
-          const text = prompt('Text for new box?')
-          if (!text) {
-            return
-          }
-          addBox({
-            text,
-            center: [point.x, point.y, point.z],
-            color: [Math.random(), Math.random(), Math.random()],
-          })
-        })
+        const hits = raycaster.intersectObject(surface)
+        if (hits.length) {
+          await addBoxAt(hits[0].point)
+        }
       }
-      render()
     })
     .on('hold', e => {
-      // TODO: refactor
-      if (e.y > window.innerHeight * 0.5) {
-        if (e.x > window.innerHeight * 0.5) {
-          const oldCurvature = curvature
-          setCurvature(curvature === -1 ? 0 : curvature === 0 ? 1 : -1)
-          reset(oldCurvature)
-          render()
+      const right = e.x > window.innerWidth * 0.5
+      const bottom = e.y > window.innerHeight * 0.5
+
+      if (bottom) {
+        if (right) {
+          cycleCurvature()
         } else {
           controls.enabled = !controls.enabled
         }
+      } else if (right) {
+        toggleGrid()
       } else {
-        if (e.x > window.innerHeight * 0.5) {
-          grid.visible = !grid.visible
-          render()
-        } else {
-          surface.visible = !surface.visible
-          render()
-        }
+        toggleSurface()
       }
+      render()
     })
 
   addEventListener('keydown', e => {
-    if (e.key === 'c') {
-      // C -> Toggle control type
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement
+    ) {
+      return
+    }
+
+    const key = e.key.toLowerCase()
+    if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
+      e.preventDefault()
+      if (key === 'y' || e.shiftKey) {
+        redoAction()
+      } else {
+        undoAction()
+      }
+      return
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      return
+    }
+
+    if (key === 'c') {
       controls.enabled = !controls.enabled
-    } else if (e.key === 'a') {
-      // A -> Select all boxes
+    } else if (key === 'a') {
       boxes.forEach(box => {
         box.selected = true
       })
-      render()
     } else if (e.code === 'Escape') {
-      // Escape -> Unselect all boxes
       boxes.forEach(box => {
         box.selected = false
       })
-      render()
-    } else if (e.key === 'l') {
-      // L -> Link all selected boxes
-      const selected = boxes.filter(box => box.selected)
-
-      if (selected.length > 1) {
-        const pairs = selected.reduce((acc, pair, i) => {
-          const remaining = selected.slice(i + 1)
-          if (remaining) {
-            remaining.forEach(elt => {
-              acc.push([pair, elt])
-            })
-          }
-          return acc
-        }, [])
-        pairs.forEach(pair => addLink({ boxes: pair }))
-        render()
-      }
-    } else if (e.key === 'u') {
-      // U -> Unlink all selected boxes
-      const selected = boxes.filter(box => box.selected)
-
-      if (selected.length > 1) {
-        links
-          .filter(link => link.boxes.every(box => selected.includes(box)))
-          .forEach(link => removeLink(link))
-        render()
-      }
-    } else if (e.key === 'r') {
-      // R -> Reset boxes orientation
-      const selected = boxes.filter(box => box.selected)
-      selected.forEach(box => {
-        box.points = getPoints(box.center, box.width, box.height)
+      links.forEach(link => {
+        link.selected = false
       })
-      render()
-    } else if (e.key === 'v') {
-      // V -> Change curvature -1 -> 0 -> 1 -> -1
-      const oldCurvature = curvature
-      setCurvature(curvature === -1 ? 0 : curvature === 0 ? 1 : -1)
-      reset(oldCurvature)
-      render()
-    } else if (e.key === 'g') {
-      // G -> Toggle grid display
-      grid.visible = !grid.visible
-      render()
-    } else if (e.key === 's') {
-      // S -> Toggle surface display
-      surface.visible = !surface.visible
-      render()
-    } else if (e.key === 'f') {
-      // F -> Toggle fog
-      scene.fog.near = scene.fog.far ? 0.1 : 1
-      scene.fog.far = scene.fog.far ? 0 : 40
-      render()
-    } else if (e.code === 'Delete') {
-      // Delete -> Remove all selected boxes (and links)
-      const selected = boxes.filter(box => box.selected)
-      selected.forEach(box => {
-        links
-          .filter(link => link.boxes.includes(box))
-          .forEach(link => removeLink(link))
-        removeBox(box)
-      })
-      render()
+    } else if (key === 'l') {
+      linkSelected()
+      return
+    } else if (key === 'u') {
+      unlinkSelected()
+      return
+    } else if (key === 'r') {
+      resetOrientation()
+      return
+    } else if (key === 'v') {
+      cycleCurvature()
+      return
+    } else if (key === 'g') {
+      toggleGrid()
+    } else if (key === 's') {
+      toggleSurface()
+    } else if (key === 'f') {
+      toggleFogView()
+    } else if (e.code === 'Delete' || e.code === 'Backspace') {
+      deleteSelected()
+      return
+    } else {
+      return
     }
+    render()
   })
 }

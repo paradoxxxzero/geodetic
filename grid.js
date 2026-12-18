@@ -18,6 +18,7 @@ export const createGrid = () => {
     transparent: true,
     opacity: 0.25,
     linewidth: 1,
+    depthWrite: false,
   })
   const positions = []
   const index = []
@@ -55,37 +56,28 @@ export const createGrid = () => {
   } else {
     let pos = 0
     for (let i = -res; i <= res; i++) {
-      positions.push(-size, i, 1.02)
+      positions.push(-size, i, 1)
       pos++
-      positions.push(size, i, 1.02)
+      positions.push(size, i, 1)
       pos++
       index.push(pos - 2, pos - 1)
     }
     for (let i = -res; i <= res; i++) {
-      positions.push(i, -size, 1.02)
+      positions.push(i, -size, 1)
       pos++
-      positions.push(i, size, 1.02)
+      positions.push(i, size, 1)
       pos++
       index.push(pos - 2, pos - 1)
     }
   }
 
-  geometry.setAttribute(
-    'position',
-    new Float32BufferAttribute(positions, 3) //.setUsage(StreamDrawUsage)
-  )
-
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geometry.setIndex(index)
   geometry.setDrawRange(0, index.length)
   geometry.attributes.position.needsUpdate = true
   geometry.computeBoundingSphere()
   grid = new LineSegments(geometry, material)
+  grid.renderOrder = 0
   grid.visible = false
-  if (curvature > 0) {
-    grid.scale.set(1.02, 1.02, 1.02)
-  } else if (curvature < 0) {
-    grid.position.set(0, 0, 0.02)
-  }
-
   return grid
 }
