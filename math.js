@@ -1,9 +1,15 @@
-// One projective model for all three geometries:
-//   hyperbolic: x² + y² - z² = -1 (upper sheet, z > 0)
-//   spherical:  x² + y² + z² =  1
-//   Euclidean:  z = 1
-// The camera sits just outside the origin and looks towards +z, so perspective
-// compresses the infinite hyperbolic sheet into a disk on screen.
+// Curvature k is a continuous real parameter:
+//   k < 0 : hyperbolic  (k = -1 is the original hyperboloid)
+//   k = 0 : Euclidean   (plane z = 1)
+//   k > 0 : spherical   (k = 1 is the original sphere)
+//
+// The projective model is the quadric
+//     k (x² + y²) + z² = 1
+// with the polar form
+//     ⟨a, b⟩ = k (a.x·b.x + a.y·b.y) + a.z·b.z
+// which equals 1 on the surface. For k ≠ 0, dividing coordinates by √|k|
+// gives the usual unit hyperboloid (k < 0) or unit sphere (k > 0), so all
+// the ±1 algorithms below can be reused on normalized points.
 
 export let curvature = location.search.includes('spheric')
   ? 1
@@ -12,13 +18,11 @@ export let curvature = location.search.includes('spheric')
     : -1
 
 export const setCurvature = c => {
-  curvature = c
+  curvature = Math.max(-5, Math.min(5, c))
 }
 
-const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
-
 export const dot = ([xa, ya, za], [xb, yb, zb], c = curvature) =>
-  xa * xb + ya * yb + c * za * zb
+  c * (xa * xb + ya * yb) + za * zb
 
 export const cross = ([x1, y1, z1], [x2, y2, z2]) => [
   y1 * z2 - y2 * z1,
@@ -26,8 +30,36 @@ export const cross = ([x1, y1, z1], [x2, y2, z2]) => [
   x1 * y2 - x2 * y1,
 ]
 
-// Number of samples a curve() call always returns. Keeping it fixed lets the
-// box/link geometry allocate its buffers once and reuse them every frame.
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
+// x²+y² is scaled by |k| to reach the unit hyperboloid/sphere; z is unchanged.
+const scaleFor = c => (c === 0 ? 1 : Math.sqrt(Math.abs(c)))
+const toUnit = (point, c) => {
+  const s = scaleFor(c)
+  return [point[0] * s, point[1] * s, point[2]]
+}
+const fromUnit = (point, c) => {
+  const s = scaleFor(c)
+  return [point[0] / s, point[1] / s, point[2]]
+}
+
+// Half-width of the square chart domain the backdrop is sampled over.
+// xy() keeps z real only inside a disk of radius 1/√c (for 0 < c ≤ 1) or 1
+// (for c > 1, where xy rescales x/y by √c). Sampling a square that CONTAINS
+// that disk makes the surface cover the whole hemisphere; xy() folds the
+// square's corners onto the boundary, so nothing leaves the surface. For c ≤ 0
+// the sheet is unbounded, so the extent only needs to be large enough to fill
+// the camera's view while keeping the hyperboloid within a sane depth range.
+export const chartExtent = c => {
+  if (c === 0) {
+    return 50
+  }
+  if (c < 0) {
+    return Math.min(50, 30 / Math.sqrt(-c))
+  }
+  const radius = c <= 1 ? 1 / Math.sqrt(c) : 1
+  return Math.min(50, radius)
+}
+
 export const curveCount = step => Math.max(2, Math.round(1 / step) + 1)
 
 const sample = (count, at) => {
@@ -38,7 +70,6 @@ const sample = (count, at) => {
   return points
 }
 
-// Unit vector orthogonal to v, used to pick a great circle through antipodes.
 const orthogonal = ([x, y, z]) => {
   const axis = Math.abs(z) < 0.9 ? [0, 0, 1] : [1, 0, 0]
   const w = cross(axis, [x, y, z])
@@ -46,125 +77,98 @@ const orthogonal = ([x, y, z]) => {
   return n < 1e-12 ? [1, 0, 0] : [w[0] / n, w[1] / n, w[2] / n]
 }
 
-// `offset` is a point of the model standing for "the translation that takes
-// the origin there". xy() is the inverse of chartOf() for each curvature.
-export const xy = ([x, y]) =>
-  curvatureTranslate(
-    [0, 0, 1],
-    [-x, y, curvature < 0 ? Math.sqrt(x * x + y * y + 1) : 1]
-  )
+// Chart coordinates -> exact point on the surface. At k = ±1 and 0 this
+// reproduces the original look; the x/y scaling keeps |k| > 1 in view.
+export const xy = ([x, y]) => {
+  const c = curvature
+  if (c === 0) {
+    return [-x, y, 1]
+  }
+  const s = c > 1 ? Math.sqrt(c) : 1
+  let px = -x / s
+  let py = y / s
+  if (c > 0) {
+    // The quadric c(px²+py²)+z²=1 needs c*(px²+py²) ≤ 1 for a real z.
+    // Chart points outside that disk — e.g. boxes converted from a much
+    // larger hyperbolic chart — are projected onto its boundary so the
+    // result stays on the surface instead of turning into NaN.
+    const maxR2 = 1 / c - 1e-6
+    const r2 = px * px + py * py
+    if (r2 > maxR2) {
+      const scale = Math.sqrt(maxR2 / r2)
+      px *= scale
+      py *= scale
+    }
+  }
+  return [px, py, Math.sqrt(1 - c * (px * px + py * py))]
+}
 
-export const curvatureRotate = (vertex, offset) => {
-  curvature < 0
-    ? hyperbolicRotate(vertex, offset)
-    : curvature > 0
-      ? ellipticRotate(vertex, offset)
-      : parabolicTranslate(vertex, offset)
+// Inverse of xy() for any curvature, so switching k keeps boxes in place.
+export const chartOf = (point, c = curvature) => {
+  const s = c > 1 ? Math.sqrt(c) : 1
+  return [-point[0] * s, point[1] * s]
+}
+
+// An isometry taking the origin (0,0,1) to `target`, mirroring the original
+// hyperbolic/elliptic translations so box orientation is preserved: reflect in
+// the bisector plane, then in the plane containing both points. `c` is the
+// metric of the normalised surface (-1 hyperboloid, +1 sphere).
+const translateNormalized = (v, target, c) => {
+  if (target[0] === 0 && target[1] === 0) {
+    return v
+  }
+  const tp1 = [target[0], target[1], target[2] + 1]
+  const tx1 = cross(target, [0, 0, 1])
+  if (c < 0) {
+    tx1[2] *= -1 // the z component flips sign under the Lorentzian metric
+  }
+  const b = cross(tp1, tx1)
+  const bb = dot(b, b, c)
+  if (bb !== 0) {
+    const k = (2 * dot(v, b, c)) / bb
+    for (let i = 0; i < 3; i++) {
+      v[i] -= k * b[i]
+    }
+  }
+  const n = [target[0], target[1], 0]
+  const nn = dot(n, n, c)
+  if (nn !== 0) {
+    const l = (2 * dot(n, [v[0], v[1], 0], c)) / nn
+    v[0] -= l * n[0]
+    v[1] -= l * n[1]
+  }
+  if (c > 0) {
+    v[0] *= -1
+    v[1] *= -1
+  }
+  return v
+}
+
+const parabolicTranslate = (vertex, offset) => {
+  vertex[0] += offset[0]
+  vertex[1] += offset[1]
+  vertex[2] = 1
   return vertex
 }
 
 export const curvatureTranslate = (vertex, offset) => {
-  curvature < 0
-    ? hyperbolicTranslate(vertex, offset)
-    : curvature > 0
-      ? ellipticTranslate(vertex, offset)
-      : parabolicTranslate(vertex, offset)
+  if (curvature === 0) {
+    return parabolicTranslate(vertex, offset)
+  }
+  const v = toUnit(vertex, curvature)
+  const target = toUnit(offset, curvature)
+  translateNormalized(v, target, curvature < 0 ? -1 : 1)
+  const back = fromUnit(v, curvature)
+  for (let i = 0; i < 3; i++) {
+    vertex[i] = back[i]
+  }
   return vertex
 }
 
-export const getPoints = (center, width, height) => {
-  // In spherical mode the camera is inside the sphere, so the image is mirrored;
-  // negating the half-extents keeps boxes facing the viewer.
-  const w2 = ((curvature > 0 ? -1 : 1) * width) / 2
-  const h2 = ((curvature > 0 ? -1 : 1) * height) / 2
-
-  return [
-    curvatureTranslate(xy([w2, h2]), center),
-    curvatureTranslate(xy([w2, -h2]), center),
-    curvatureTranslate(xy([-w2, -h2]), center),
-    curvatureTranslate(xy([-w2, h2]), center),
-  ]
-}
-
-// Translation as two reflections: first in the bisector plane of the origin
-// and the target, then in the plane spanned by the origin and the direction.
-export const hyperbolicTranslate = (vertex, offset) => {
-  if (offset[0] === 0 && offset[1] === 0) {
-    return vertex
-  }
-  const o = [0, 0, 1]
-
-  const tp1 = [offset[0], offset[1], offset[2] + 1]
-  const tx1 = cross(offset, o)
-  // The z component flips sign under the Lorentzian metric.
-  tx1[2] *= -1
-
-  const b = cross(tp1, tx1)
-  const bb = dot(b, b)
-  if (bb === 0) {
-    return vertex
-  }
-
-  // reflect across bisector
-  const k = (2 * dot(vertex, b)) / bb
-  vertex[0] -= k * b[0]
-  vertex[1] -= k * b[1]
-  vertex[2] -= k * b[2]
-
-  // reflect direction of t
-  const n = [offset[0], offset[1], 0]
-  const nn = dot(n, n)
-  if (nn !== 0) {
-    const l = (2 * dot(n, [vertex[0], vertex[1], 0])) / nn
-    vertex[0] -= l * n[0]
-    vertex[1] -= l * n[1]
-  }
-
-  return vertex
-}
-
-export const ellipticTranslate = (vertex, offset) => {
-  // The origin offset (xy([0, 0]) on the sphere) is the identity translation.
-  // Negating x/y here used to send points to their antipodes instead.
-  if (offset[0] === 0 && offset[1] === 0) {
-    return vertex
-  }
-  const o = [0, 0, 1]
-
-  const tp1 = [offset[0], offset[1], offset[2] + 1]
-  const tx1 = cross(offset, o)
-
-  const b = cross(tp1, tx1)
-  const bb = dot(b, b)
-  if (bb === 0) {
-    return vertex
-  }
-
-  // reflect across bisector
-  const k = (2 * dot(vertex, b)) / bb
-  vertex[0] -= k * b[0]
-  vertex[1] -= k * b[1]
-  vertex[2] -= k * b[2]
-
-  // reflect direction of t
-  const n = [offset[0], offset[1], 0]
-  const nn = dot(n, n)
-  if (nn !== 0) {
-    const l = (2 * dot(n, [vertex[0], vertex[1], 0])) / nn
-    vertex[0] -= l * n[0]
-    vertex[1] -= l * n[1]
-  }
-
-  vertex[0] *= -1
-  vertex[1] *= -1
-  return vertex
-}
-
-export const hyperbolicRotate = (vertex, offset) => {
+// The original empirically-tuned rotations, applied in normalized coordinates.
+const hyperbolicRotate = (vertex, offset) => {
   const [xe, ye, ze] = vertex
   let [xt, yt] = offset
-  // Empirical sensitivity curve: a constant angular rate feels far too fast
-  // near the centre of the disk, so taper it with tanh(1 / |dy|).
   xt *= -Math.tanh(1 / Math.abs(yt))
 
   const cxt = Math.sqrt(1 + xt * xt)
@@ -175,7 +179,6 @@ export const hyperbolicRotate = (vertex, offset) => {
   vertex[0] = a * cxt - b * xt
   vertex[1] = ye * cyt + ze * yt
   vertex[2] = -a * xt + b * cxt
-
   return vertex
 }
 
@@ -197,15 +200,38 @@ const ellipticRotate = (vertex, offset) => {
   return vertex
 }
 
-const parabolicTranslate = (vertex, offset) => {
-  vertex[0] += offset[0]
-  vertex[1] += offset[1]
-  vertex[2] = 1
+export const curvatureRotate = (vertex, offset) => {
+  if (curvature === 0) {
+    return parabolicTranslate(vertex, offset)
+  }
+  const v = toUnit(vertex, curvature)
+  const [dx, dy] = offset
+  const rotated =
+    curvature < 0
+      ? hyperbolicRotate(v, [dx * scaleFor(curvature), dy])
+      : ellipticRotate(v, [dx, dy])
+  const back = fromUnit(rotated, curvature)
+  for (let i = 0; i < 3; i++) {
+    vertex[i] = back[i]
+  }
   return vertex
 }
 
-// Great-circle interpolation on the sphere. `reverse` follows the complementary
-// arc, which is what the grid uses to draw complete great circles.
+export const getPoints = (center, width, height) => {
+  // In spherical mode the camera is inside the sphere, so the image is
+  // mirrored; negating the half-extents keeps boxes facing the viewer.
+  const flip = curvature > 0 ? -1 : 1
+  const w2 = (flip * width) / 2
+  const h2 = (flip * height) / 2
+  return [
+    curvatureTranslate(xy([w2, h2]), center),
+    curvatureTranslate(xy([w2, -h2]), center),
+    curvatureTranslate(xy([-w2, -h2]), center),
+    curvatureTranslate(xy([-w2, h2]), center),
+  ]
+}
+
+// Great-circle interpolation on the unit sphere.
 export const slerp = (u, v, step, reverse = false) => {
   const d = Math.acos(clamp(dot(u, v, 1), -1, 1))
   const o = reverse ? 2 * Math.PI - d : d
@@ -214,9 +240,8 @@ export const slerp = (u, v, step, reverse = false) => {
 
   if (Math.abs(s) < 1e-9) {
     if (d < 1e-9) {
-      return sample(count, () => [u[0], u[1], u[2]])
+      return sample(count, () => [...u])
     }
-    // Antipodal points: any perpendicular great circle will do.
     const w = orthogonal(u)
     return sample(count, t => {
       const a = Math.cos(o * t)
@@ -232,16 +257,14 @@ export const slerp = (u, v, step, reverse = false) => {
   })
 }
 
-// Geodesic interpolation on the upper hyperboloid. With `reverse`, continue
-// the same geodesic past both endpoints towards the horizon; a hyperbolic
-// geodesic has no closing arc, but it does extend indefinitely.
+// Geodesic interpolation on the unit hyperboloid (upper sheet).
 export const hlerp = (u, v, step, reverse = false) => {
-  const d = Math.acosh(Math.max(1, -dot(u, v, -1)))
+  const d = Math.acosh(Math.max(1, dot(u, v, -1)))
   const s = Math.sinh(d)
   const count = reverse ? 3 * curveCount(step) : curveCount(step)
 
   if (s < 1e-9) {
-    return sample(count, () => [u[0], u[1], u[2]])
+    return sample(count, () => [...u])
   }
 
   const start = reverse ? -d : 0
@@ -254,54 +277,32 @@ export const hlerp = (u, v, step, reverse = false) => {
   })
 }
 
-export const curve = (u, v, curveStep, c = curvature, reverse = false) => {
-  if (c > 0) {
-    return slerp(u, v, curveStep, reverse)
-  } else if (c < 0) {
-    return hlerp(u, v, curveStep, reverse)
-  }
-  return sample(curveCount(curveStep), t => [
-    u[0] + (v[0] - u[0]) * t,
-    u[1] + (v[1] - u[1]) * t,
-    u[2] + (v[2] - u[2]) * t,
-  ])
-}
-
-// Inverse of xy() on the sphere, in the stereographic-like chart used by xy().
-export const project = ([x, y, z]) => {
-  const nr = 2 / (1 + z)
-  return [-x * nr, y * nr]
-}
-
-export const unproject = ([x, y]) => {
-  x *= 0.5
-  y *= 0.5
-  const nr = 2 / (1 + x * x + y * y)
-  return [x * nr, y * nr, nr - 1]
-}
-
-// 2D coordinates that xy() maps back to `point`. Used when switching
-// curvature so a round trip (A -> B -> A) lands exactly where it started.
-export const chartOf = (point, c = curvature) =>
-  c > 0 ? project(point) : [-point[0], point[1]]
-
-export const normalize = ([x, y, z], c = curvature) => {
+export const curve = (p, q, curveStep, c = curvature, reverse = false) => {
   if (c === 0) {
-    return [x / z, y / z, 1]
+    return sample(curveCount(curveStep), t => [
+      p[0] + (q[0] - p[0]) * t,
+      p[1] + (q[1] - p[1]) * t,
+      p[2] + (q[2] - p[2]) * t,
+    ])
   }
-  const nr = c * x * x + c * y * y + z * z
-  if (Math.abs(nr) < 1e-12) {
+  const u = toUnit(p, c)
+  const v = toUnit(q, c)
+  const points =
+    c < 0 ? hlerp(u, v, curveStep, reverse) : slerp(u, v, curveStep, reverse)
+  return points.map(point => fromUnit(point, c))
+}
+
+export const normalize = (point, c = curvature) => {
+  if (c === 0) {
+    return [point[0] / point[2], point[1] / point[2], 1]
+  }
+  const value = dot(point, point, c)
+  if (Math.abs(value) < 1e-12) {
     return [0, 0, 1]
   }
-  // Off-model points (e.g. a raycast hit) can have spacelike coordinates;
-  // using the magnitude keeps them from producing NaNs. The z sign keeps
-  // hyperbolic points on the upper sheet.
-  const k = (c === -1 ? Math.sign(z) || 1 : 1) / Math.sqrt(Math.abs(nr))
-  return [x * k, y * k, z * k]
+  const sign = c < 0 && point[2] < 0 ? -1 : 1
+  const k = sign / Math.sqrt(Math.abs(value))
+  return [point[0] * k, point[1] * k, point[2] * k]
 }
 
-// Snap a raycast hit on the visible surface onto the exact model.
-export const surfacePoint = point =>
-  curvature === 0
-    ? [point.x, point.y, 1]
-    : normalize([point.x, point.y, point.z])
+export const surfacePoint = point => normalize([point.x, point.y, point.z])

@@ -13,10 +13,11 @@ import {
   toggleFogView,
   undoAction,
   redoAction,
+  changeCurvature,
 } from './actions'
 import { boxes, links } from './objects'
-import { curvatureRotate, surfacePoint } from './math'
-import { camera, controls, raycaster, render } from './render'
+import { curvature, curvatureRotate, surfacePoint } from './math'
+import { camera, controls, raycaster, render, renderer } from './render'
 import { surface } from './surface'
 import { record } from './history'
 
@@ -74,7 +75,20 @@ export const interactions = () => {
 
   // Start in "move the diagram" mode; "c" hands control to OrbitControls.
   controls.enabled = false
+  // Wheel and pinch drive curvature, so reserve them from OrbitControls.
+  controls.enableZoom = false
   let dragRecorded = false
+  let gestureScale = 1
+
+  renderer.domElement.addEventListener(
+    'wheel',
+    event => {
+      event.preventDefault()
+      const step = 0.15 * (1 + Math.abs(curvature))
+      changeCurvature(-Math.sign(event.deltaY) * step)
+    },
+    { passive: false }
+  )
 
   interact('#c3d')
     .draggable({
@@ -143,6 +157,19 @@ export const interactions = () => {
         toggleSurface()
       }
       render()
+    })
+    .gesturable({
+      listeners: {
+        start: () => {
+          gestureScale = 1
+        },
+        move: e => {
+          const delta =
+            (e.scale - gestureScale) * 0.5 * (1 + Math.abs(curvature))
+          gestureScale = e.scale
+          changeCurvature(delta)
+        },
+      },
     })
 
   addEventListener('keydown', e => {

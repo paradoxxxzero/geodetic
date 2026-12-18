@@ -136,12 +136,24 @@ export const resetOrientation = () => {
   render()
 }
 
-export const cycleCurvature = () => {
+const clampCurvature = value => Math.max(-5, Math.min(5, value))
+
+export const setCurvatureValue = value => {
+  const next = clampCurvature(value)
+  if (Math.abs(next - curvature) < 1e-6) {
+    return
+  }
   record()
   const oldCurvature = curvature
-  setCurvature(curvature === -1 ? 0 : curvature === 0 ? 1 : -1)
+  setCurvature(next)
   reset(oldCurvature)
   render()
+}
+
+export const changeCurvature = delta => setCurvatureValue(curvature + delta)
+
+export const cycleCurvature = () => {
+  setCurvatureValue(curvature === -1 ? 0 : curvature === 0 ? 1 : -1)
 }
 
 export const toggleGrid = () => {

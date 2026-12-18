@@ -19,6 +19,7 @@ import {
   unlinkSelected,
   resetOrientation,
   cycleCurvature,
+  setCurvatureValue,
   toggleGrid,
   toggleSurface,
   toggleFogView,
@@ -90,6 +91,18 @@ export const initUi = () => {
   const undoButton = button('Undo', 'Undo (history)', undoAction)
   const redoButton = button('Redo', 'Redo (history)', redoAction)
 
+  const curvatureSlider = el('input')
+  curvatureSlider.type = 'range'
+  curvatureSlider.min = '-5'
+  curvatureSlider.max = '5'
+  curvatureSlider.step = '0.01'
+  curvatureSlider.title = 'Curvature (also mouse wheel or pinch)'
+  curvatureSlider.className = 'tool-slider'
+  curvatureSlider.addEventListener('input', () =>
+    setCurvatureValue(Number(curvatureSlider.value))
+  )
+  const curvatureValue = el('span', 'tool-value', '-1.00')
+
   const fileInput = el('input')
   fileInput.type = 'file'
   fileInput.accept = '.json,application/json'
@@ -122,6 +135,9 @@ export const initUi = () => {
     redoButton,
     separator(),
     curvatureButton,
+    curvatureSlider,
+    curvatureValue,
+    separator(),
     button('Grid', 'Toggle the grid (g)', toggleGrid),
     button('Surface', 'Toggle the surface (s)', toggleSurface),
     button('Fog', 'Toggle fog (f)', toggleFogView),
@@ -209,6 +225,7 @@ export const initUi = () => {
     <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
     <p><b>L / U</b> link / unlink &nbsp; <b>R</b> reset orientation</p>
     <p><b>C</b> camera controls &nbsp; <b>V</b> cycle curvature</p>
+    <p><b>Wheel / pinch</b> change curvature continuously (-5…5)</p>
     <p><b>G / S / F</b> grid / surface / fog</p>
     <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>
     <p>Touch: long-press a screen quadrant for view controls.</p>`
@@ -238,9 +255,16 @@ export const initUi = () => {
       )
     }
 
-    const labels = { '-1': 'H', 0: 'E', 1: 'S' }
-    curvatureButton.textContent = labels[curvature] ?? 'H'
-    curvatureButton.title = `Curvature: ${curvature} — click to cycle`
+    if (document.activeElement !== curvatureSlider) {
+      curvatureSlider.value = String(curvature)
+    }
+    curvatureValue.textContent = curvature.toFixed(2)
+    curvatureButton.textContent = [-1, 0, 1].some(
+      target => Math.abs(curvature - target) < 0.005
+    )
+      ? { '-1': 'H', 0: 'E', 1: 'S' }[Math.round(curvature)]
+      : 'k'
+    curvatureButton.title = `Curvature ${curvature.toFixed(2)} — click to jump to the next canonical value`
     uiButton.textContent = `UI: ${document.documentElement.dataset.uiTheme === 'dark' ? 'D' : 'L'}`
     canvasButton.textContent = `Canvas: ${canvasTheme === 'dark' ? 'D' : 'L'}`
     undoButton.disabled = !canUndo()

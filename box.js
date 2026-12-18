@@ -72,6 +72,7 @@ export const createBox = box => {
     }
   }
   geometry.setIndex(index)
+  geometry.setDrawRange(0, index.length)
 
   const linePositions = new Float32Array(3 * 4 * EDGE)
   const lineGeometry = new BufferGeometry()
@@ -85,6 +86,7 @@ export const createBox = box => {
   }
   lineIndex.push(4 * EDGE - 1, 0)
   lineGeometry.setIndex(lineIndex)
+  lineGeometry.setDrawRange(0, lineIndex.length)
 
   // Boxes all live on the same surface, so depth cannot order them reliably;
   // updateLayers() assigns a stable paint order before each render.

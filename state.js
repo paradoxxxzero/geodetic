@@ -30,18 +30,25 @@ export const snapshot = () => ({
   })),
 })
 
+// A saved point is usable only when all three coordinates are finite; older
+// or hand-edited files can carry NaN/null from a bad curvature conversion.
+const finitePoint = point =>
+  Array.isArray(point) &&
+  point.length >= 3 &&
+  point.slice(0, 3).every(value => Number.isFinite(value))
+
 export const restore = data => {
   if (!data || !Array.isArray(data.boxes) || !Array.isArray(data.links)) {
     throw new Error('Not a Geodetic diagram')
   }
 
   clearScene()
-  setCurvature([-1, 0, 1].includes(data.curvature) ? data.curvature : -1)
+  setCurvature(Number.isFinite(data.curvature) ? data.curvature : -1)
 
   data.boxes.forEach(box => {
     boxes.push({
       text: String(box.text ?? ''),
-      center: box.center?.slice(0, 3) ?? [0, 0, 1],
+      center: finitePoint(box.center) ? box.center.slice(0, 3) : [0, 0, 1],
       color: box.color?.slice(0, 3) ?? [0.5, 0.5, 0.5],
       fontSize: Number(box.fontSize) || 256,
       selected: Boolean(box.selected),
@@ -61,8 +68,10 @@ export const restore = data => {
   set()
   boxes.forEach((box, i) => {
     const saved = data.boxes[i]
-    if (saved.points?.length === 4) {
-      box.points = saved.points.map(point => [...point])
+    // Only reuse saved corners when they are finite; otherwise keep the
+    // points createBox() just derived from the (sanitized) center.
+    if (saved.points?.length === 4 && saved.points.every(finitePoint)) {
+      box.points = saved.points.map(point => point.slice(0, 3))
       updateBox(box)
     }
   })

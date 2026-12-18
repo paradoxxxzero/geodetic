@@ -7,14 +7,25 @@ no framework and no backend.
 
 ## The idea
 
-All three geometries are represented by the same projective quadric, using the
-inner product `⟨a, b⟩ = a.x·b.x + a.y·b.y + c·a.z·b.z`:
+Curvature is a single **continuous real parameter** `k`, so the plane can morph
+through the Euclidean case into both curved extremes (and beyond `±1`). Every
+geometry is the same projective quadric,
 
-| Geometry   | Curvature `c`  | Model surface                    |
-| ---------- | -------------- | -------------------------------- |
-| Hyperbolic | `-1` (default) | `x² + y² − z² = −1`, upper sheet |
-| Euclidean  | `0`            | plane `z = 1`                    |
-| Spherical  | `1`            | unit sphere                      |
+```
+k (x² + y²) + z² = 1        ⟨a, b⟩ = k (a.x·b.x + a.y·b.y) + a.z·b.z
+```
+
+with the polar form `⟨·,·⟩` equal to `1` on the surface:
+
+| Geometry   | Curvature `k`           | Model surface                          |
+| ---------- | ----------------------- | -------------------------------------- |
+| Hyperbolic | `k < 0` (`-1` default)  | `z² − \|k\|(x² + y²) = 1`, upper sheet |
+| Euclidean  | `0`                     | plane `z = 1`                          |
+| Spherical  | `k > 0` (`1` canonical) | `k(x² + y²) + z² = 1`, upper sheet     |
+
+For `k ≠ 0`, dividing the `x/y` coordinates by `√|k|` lands on the unit
+hyperboloid (`k < 0`) or unit sphere (`k > 0`), so the `±1` geodesic algorithms
+are reused on the normalised points. `k` is clamped to `[-5, 5]`.
 
 The camera sits at `(0, 0, −0.99)` and looks towards `+z`. That perspective is
 the trick: the infinite hyperbolic sheet is compressed into a disk on screen,
@@ -23,14 +34,15 @@ Boxes are geodesic quadrilaterals with text textures, links are geodesics, and
 translations are built as two reflections in the model (`math.js`).
 
 Geodesics are sampled with `slerp` (spherical), `hlerp` (hyperbolic) or linear
-interpolation (Euclidean). On the sphere, grid lines follow the complementary
-great-circle arc; in hyperbolic geometry they continue past both endpoints
-towards the horizon instead, since a hyperbolic geodesic has no closing arc.
+interpolation (Euclidean). Grid lines follow the complementary great-circle arc
+when `k > 0`; elsewhere they are the direct segment between their endpoints.
 
-Switching geometry converts each box centre through the chart that `xy()` uses
+Switching curvature converts each box centre through the chart that `xy()` uses
 (`chartOf` / `xy` are inverses), so switching there and back lands on exactly
-the same spot. The catalogues `?spheric` and `?euclidean` in the URL select the
-starting geometry; the default is hyperbolic.
+the same spot. Because the upper-sheet chart for `k > 0` is only a disk of
+radius `1/√k`, a diagram spread further than that is projected onto the disk's
+boundary when you move into the spherical range. The catalogues `?spheric` and
+`?euclidean` in the URL select the starting geometry; the default is hyperbolic.
 
 ## Running
 
@@ -70,6 +82,8 @@ an alternative for common ones:
 | `R`                      | Reset selected boxes' orientation                                                |
 | `Delete`                 | Remove selected boxes and their links                                            |
 | `C`                      | Toggle between moving the diagram and orbiting the camera                        |
+| Mouse wheel              | Adjust curvature continuously (scaled step that crosses zero)                    |
+| Pinch                    | Adjust curvature continuously (touch)                                            |
 | `V`                      | Cycle curvature: hyperbolic → Euclidean → spherical                              |
 | `G` / `S`                | Toggle grid / surface                                                            |
 | `F`                      | Toggle fog                                                                       |
@@ -86,9 +100,12 @@ keys have no touch equivalent (the drag sensitivity is fixed).
 
 The floating toolbar has groups for box/link editing, undo/redo, geometry
 (grid, surface, fog, curvature), file actions and the two theme toggles. The
-`?` button lists shortcuts. When something is selected, an inspector panel
-appears on the right with the box text, colour and font size, plus a link
-colour (applied to selected links, or to all links when none is selected).
+curvature group holds a canonical `H`/`E`/`S`-style cycle button plus a slider
+(`-5…5`) that sets `k` directly; the mouse wheel and touch pinch adjust the same
+parameter with a scaled step. The `?` button lists shortcuts. When something is
+selected, an inspector panel appears on the right with the box text, colour and
+font size, plus a link colour (applied to selected links, or to all links when
+none is selected).
 
 The UI theme follows `prefers-color-scheme` on first load; the UI and canvas
 themes can then be toggled independently and are remembered in local storage.

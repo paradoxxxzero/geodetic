@@ -27,6 +27,7 @@ export const createLink = link => {
     index.push(i - 1, i)
   }
   geometry.setIndex(index)
+  geometry.setDrawRange(0, index.length)
 
   const material = new LineBasicMaterial({
     linewidth: 4,
