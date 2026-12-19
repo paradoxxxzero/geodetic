@@ -160,6 +160,12 @@ const startDrag = (event, type) => {
   }
   event.preventDefault()
   event.stopPropagation()
+  // Keep receiving the drag even if the pointer leaves the small handle.
+  try {
+    event.currentTarget.setPointerCapture(event.pointerId)
+  } catch {
+    // Capture is best-effort; the window listeners below still drive the drag.
+  }
   const orig = box.points.map(p => [...p])
   const f = frame(orig, box.center)
   const [cx, cy] = project(box.center)

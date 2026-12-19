@@ -20,6 +20,31 @@ import {
 const DEG2RAD = Math.PI / 180
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
+// Rodrigues rotation of `v` about a unit `axis` by `a`. Used by the trackball
+// orbit so rotation is expressed as vector rotations instead of Euler angles,
+// which removes the pole singularity (gimbal lock) of a theta/phi scheme.
+const rotAxis = (v, axis, a) => {
+  const c = Math.cos(a)
+  const s = Math.sin(a)
+  const [x, y, z] = axis
+  const d = v[0] * x + v[1] * y + v[2] * z
+  const cx = v[1] * z - v[2] * y
+  const cy = v[2] * x - v[0] * z
+  const cz = v[0] * y - v[1] * x
+  return [
+    v[0] * c + cx * s + x * d * (1 - c),
+    v[1] * c + cy * s + y * d * (1 - c),
+    v[2] * c + cz * s + z * d * (1 - c),
+  ]
+}
+
+// Yaw about the world up axis (0,1,0).
+const rotY = (v, a) => {
+  const c = Math.cos(a)
+  const s = Math.sin(a)
+  return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]
+}
+
 export class Camera {
   constructor(fov, aspect, near, far) {
     this.fov = fov
@@ -79,6 +104,9 @@ export class OrbitControls {
     this._scale = 1
     this._changeListeners = []
     this._drag = null
+    // Active pointers for multi-touch: one drives rotate/pan, two drive pinch.
+    this._pointers = new Map()
+    this._pinchDist = null
     this._attach()
   }
 
@@ -94,15 +122,58 @@ export class OrbitControls {
 
   _attach() {
     const dom = this.dom
+    const pinchDistance = () => {
+      const [a, b] = [...this._pointers.values()]
+      return Math.hypot(a.x - b.x, a.y - b.y)
+    }
     this._onDown = event => {
       if (!this.enabled) {
         return
       }
-      dom.setPointerCapture(event.pointerId)
-      this._drag = { x: event.clientX, y: event.clientY, button: event.button }
+      // Best-effort capture (a synthetic pointer has no active pointer to grab).
+      try {
+        dom.setPointerCapture(event.pointerId)
+      } catch {
+        // ignore
+      }
+      this._pointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      })
+      if (this._pointers.size === 2) {
+        // A second finger cancels the single-pointer drag and starts a pinch.
+        this._drag = null
+        this._pinchDist = pinchDistance()
+      } else {
+        this._drag = {
+          x: event.clientX,
+          y: event.clientY,
+          button: event.button,
+        }
+      }
     }
     this._onMove = event => {
-      if (!this.enabled || !this._drag) {
+      if (!this.enabled || !this._pointers.has(event.pointerId)) {
+        return
+      }
+      this._pointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      })
+      if (this._pointers.size >= 2) {
+        // Pinch: spreading dollies in, contracting out (multiplicative).
+        if (!this.enableZoom) {
+          return
+        }
+        const d = pinchDistance()
+        if (this._pinchDist && d > 1e-3) {
+          this.dolly(this._pinchDist / d)
+        }
+        this._pinchDist = d
+        this.update()
+        return
+      }
+      if (!this._drag) {
         return
       }
       const dx = event.clientX - this._drag.x
@@ -117,6 +188,10 @@ export class OrbitControls {
       this.update()
     }
     this._onUp = event => {
+      this._pointers.delete(event.pointerId)
+      if (this._pointers.size < 2) {
+        this._pinchDist = null
+      }
       this._drag = null
       if (dom.hasPointerCapture(event.pointerId)) {
         dom.releasePointerCapture(event.pointerId)
@@ -162,23 +237,30 @@ export class OrbitControls {
     this._scale *= scale
   }
 
-  // Re-derive the spherical offset from the current camera position so external
-  // moves (resetCamera/fitView) are respected, then apply pending input.
+  // Apply pending input as vector rotations of the camera offset (a trackball),
+  // so external moves (resetCamera/fitView) are respected and there is no Euler
+  // pole singularity: yaw spins about the world up axis, pitch about the local
+  // right axis. The polar clamp only guards the exact pole, where the pitch axis
+  // degenerates.
   update() {
-    const offset = v3sub(this.camera.position, this.target)
+    let offset = v3sub(this.camera.position, this.target)
     let radius = v3length(offset) || 1e-6
-    let theta = Math.atan2(offset[0], offset[2])
-    let phi = Math.acos(clamp(offset[1] / radius, -1, 1))
-    theta += this._sphericalDelta.theta
-    phi += this._sphericalDelta.phi
-    phi = clamp(phi, this.minPolarAngle, this.maxPolarAngle)
+    offset = rotY(offset, this._sphericalDelta.theta)
+    // Local right axis = up x offset (up is world +y).
+    const ax = offset[2]
+    const az = -offset[0]
+    const alen = Math.hypot(ax, az)
+    if (alen > 1e-6) {
+      offset = rotAxis(
+        offset,
+        [ax / alen, 0, az / alen],
+        this._sphericalDelta.phi
+      )
+    }
     radius = clamp(radius * this._scale, this.minDistance, this.maxDistance)
-    const sinPhi = Math.sin(phi)
-    this.camera.position = v3add(this.target, [
-      radius * sinPhi * Math.sin(theta),
-      radius * Math.cos(phi),
-      radius * sinPhi * Math.cos(theta),
-    ])
+    const len = v3length(offset) || 1
+    offset = v3scale(offset, radius / len)
+    this.camera.position = v3add(this.target, offset)
     this.camera.target = this.target
     this.camera.updateMatrices()
     this._sphericalDelta.theta = 0

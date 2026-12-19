@@ -41,6 +41,7 @@ import {
   setBoxFontSize,
   setBoxShape,
   setBoxFont,
+  resetBoxStyle,
   setLinkColor,
   setLinkLabel,
   setLinkArrowEnd,
@@ -140,7 +141,6 @@ export const initUi = () => {
     ['edit', 'Edit', 'Edit mode (1): select and move boxes, marquee, link'],
     ['view', 'View', 'View mode (2): drag rotates the diagram in its plane'],
     ['nav', 'Nav', 'Navigate mode (3 / c): orbit, pan and zoom the camera'],
-    ['plane', 'Plane', 'Plane mode (4): drag glides the view over the surface'],
   ]
   const modeButtons = modeDefs.map(([value, label, title]) => {
     const node = button(label, title, () => {
@@ -491,6 +491,15 @@ export const initUi = () => {
   fontSelect.addEventListener('change', () => setBoxFont(fontSelect.value))
   fontRow.append(el('label', null, 'Font'), fontSelect)
 
+  // Drop the custom colour / font / size / shape back to the theme defaults.
+  const resetRow = el('div', 'field-row')
+  const resetStyleButton = el('button', 'tool-btn mini', 'Reset style')
+  resetStyleButton.type = 'button'
+  resetStyleButton.title =
+    'Remove the defined colour and all custom style (back to the theme)'
+  resetStyleButton.addEventListener('click', resetBoxStyle)
+  resetRow.append(resetStyleButton)
+
   const linkRow = el('div', 'field-row')
   const linkInput = el('input')
   linkInput.type = 'color'
@@ -553,6 +562,7 @@ export const initUi = () => {
     sizeRow,
     shapeRow,
     fontRow,
+    resetRow,
     linkRow,
     linkLabelRow,
     tailRow,

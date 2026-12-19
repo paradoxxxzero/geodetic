@@ -442,17 +442,7 @@ export const interactions = () => {
           )
           // Empty-space drag is mode-specific; dragging a box always moves it.
           if (!hits.length) {
-            if (currentMode === 'plane') {
-              // Glide the view over the surface; the window pan handler below
-              // does the actual camera translation.
-              panState = {
-                x: e.x0,
-                y: e.y0,
-                pos: v3copy(camera.position),
-                target: v3copy(controls.target),
-              }
-              canvas.style.cursor = 'grabbing'
-            } else if (currentMode === 'view') {
+            if (currentMode === 'view') {
               rotateState = { last: [e.x0, e.y0], recorded: false }
             } else if (currentMode === 'edit') {
               marqueeActive = true
@@ -503,10 +493,6 @@ export const interactions = () => {
           const currentMode = getMode()
           // Empty-space gestures only run while no box drag is active.
           if (!dragState) {
-            if (currentMode === 'plane') {
-              // The window pointermove pan handler translates the camera.
-              return
-            }
             if (currentMode === 'view' && rotateState) {
               const dx = e.dx ?? x - rotateState.last[0]
               const dy = e.dy ?? y - rotateState.last[1]
@@ -713,9 +699,6 @@ export const interactions = () => {
       return
     } else if (key === '3') {
       setMode('nav')
-      return
-    } else if (key === '4') {
-      setMode('plane')
       return
     } else if (key === 'c') {
       toggleNavigate()

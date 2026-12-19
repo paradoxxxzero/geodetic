@@ -19,7 +19,7 @@ import {
   polarTessellation,
   subdivideOutline,
 } from './shapes'
-import { makeTextTexture } from './render'
+import { makeTextTexture, camera } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
 import {
@@ -62,17 +62,29 @@ const buildRectangularIndex = () => {
 }
 const RECTANGULAR_INDEX = buildRectangularIndex()
 
-// Paint order: unselected boxes keep their creation order, then every selected
-// face rises above all unselected boxes, and selected borders sit on top.
+// Paint order: unselected boxes are painted far-to-near (depth testing is off,
+// so the painter's algorithm must order them by distance or nodes on the far
+// side of a spherical sheet would paint over the near side), then every
+// selected face rises above all unselected boxes, and selected borders on top.
 export const updateLayers = () => {
   const unselected = boxes.filter(box => !box.selected)
   const selected = boxes.filter(box => box.selected)
   let order = FIRST_LAYER
 
-  unselected.forEach(box => {
-    box.mesh.renderOrder = order++
-    box.line.renderOrder = order++
-  })
+  const dist = box =>
+    camera
+      ? Math.hypot(
+          box.center[0] - camera.position[0],
+          box.center[1] - camera.position[1],
+          box.center[2] - camera.position[2]
+        )
+      : 0
+  ;[...unselected]
+    .sort((a, b) => dist(b) - dist(a))
+    .forEach(box => {
+      box.mesh.renderOrder = order++
+      box.line.renderOrder = order++
+    })
   selected.forEach(box => {
     box.mesh.renderOrder = order++
   })

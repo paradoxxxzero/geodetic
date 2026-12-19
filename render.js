@@ -284,10 +284,9 @@ export const reset = oldCurvature => {
 }
 
 // Interaction modes. Only 'nav' hands the pointer to OrbitControls; the other
-// three keep the custom canvas gestures but reinterpret the left drag:
+// two keep the custom canvas gestures but reinterpret the left drag:
 //   edit  — select / move boxes, marquee, link (the default)
 //   view  — left drag rotates the whole diagram in its plane
-//   plane — left drag glides the view over the curved surface
 export let mode = 'edit'
 
 export const getMode = () => mode
@@ -307,6 +306,12 @@ export const setMode = next => {
 export const toggleNavigate = () => setMode(mode === 'nav' ? 'edit' : 'nav')
 
 export const resetCamera = () => {
+  // The camera sits along -z for every curvature. For k>0 the diagram is the
+  // upper sheet of k(x²+y²)+z²=1 (chart centre at the north pole, chart rim at
+  // the equator), viewed from just inside the sphere so the whole dome is in
+  // front of the viewer and boxes face this way (getPoints pre-mirrors them
+  // for the inside view); the depth-sorted paint order keeps the far side
+  // behind, so no back node ever paints over a near one.
   camera.position = [0, 0, -0.99]
   camera.up = [0, 1, 0]
   camera.zoom = Math.min(1, camera.aspect)

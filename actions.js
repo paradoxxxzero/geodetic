@@ -264,6 +264,26 @@ export const setBoxColor = hex => {
   render()
 }
 
+// Drop every custom style on the selection back to the theme defaults: no
+// explicit face/label colour, no explicit font, default size and shape. This is
+// the "remove the defined colour / custom style" affordance.
+export const resetBoxStyle = () => {
+  const selected = selectedBoxes()
+  if (!selected.length) {
+    return
+  }
+  record()
+  selected.forEach(box => {
+    box.color = null
+    box.textColor = null
+    box.font = undefined
+    box.fontSize = 256
+    box.shape = boxShape('box')
+    rebuildBox(box)
+  })
+  render()
+}
+
 export const setBoxFontSize = size => {
   const selected = selectedBoxes()
   if (!selected.length) {
