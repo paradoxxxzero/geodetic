@@ -5,8 +5,8 @@ import {
   onSelectionChange,
   applyCanvasTheme,
   render,
-  controls,
-  toggleNavigate,
+  getMode,
+  setMode,
   resetCamera,
   fitView,
 } from './render'
@@ -104,14 +104,22 @@ export const initUi = () => {
   })
   const undoButton = button('Undo', 'Undo (history)', undoAction)
   const redoButton = button('Redo', 'Redo (history)', redoAction)
-  const navButton = button(
-    'Nav',
-    'Navigate mode (c): orbit, pan and zoom',
-    () => {
-      toggleNavigate()
+  // Interaction modes: edit (select/manipulate), view (rotate the diagram),
+  // nav (camera orbit/zoom), plane (glide over the curved surface).
+  const modeDefs = [
+    ['edit', 'Edit', 'Edit mode (1): select and move boxes, marquee, link'],
+    ['view', 'View', 'View mode (2): drag rotates the diagram in its plane'],
+    ['nav', 'Nav', 'Navigate mode (3 / c): orbit, pan and zoom the camera'],
+    ['plane', 'Plane', 'Plane mode (4): drag glides the view over the surface'],
+  ]
+  const modeButtons = modeDefs.map(([value, label, title]) => {
+    const node = button(label, title, () => {
+      setMode(value)
       refresh()
-    }
-  )
+    })
+    node.dataset.mode = value
+    return node
+  })
   const recenterButton = button('Home', 'Recenter the view', resetCamera)
   const fitButton = button('Fit', 'Fit the diagram in view', fitView)
   const dupButton = button(
@@ -165,12 +173,16 @@ export const initUi = () => {
 
   toolbar.append(
     button('Add', 'Add a box at the centre', addBoxCentered),
-    button('Edit', 'Edit the selected box (double-click also works)', () => {
-      const box = boxes.find(box => box.selected)
-      if (box) {
-        editBox(box)
+    button(
+      'Text',
+      'Edit the selected box text (double-click also works)',
+      () => {
+        const box = boxes.find(box => box.selected)
+        if (box) {
+          editBox(box)
+        }
       }
-    }),
+    ),
     button('Del', 'Delete selected boxes and links', deleteSelected),
     button('Link', 'Link all selected boxes', linkSelected),
     button('Unlink', 'Unlink selected boxes', unlinkSelected),
@@ -179,7 +191,7 @@ export const initUi = () => {
     undoButton,
     redoButton,
     separator(),
-    navButton,
+    ...modeButtons,
     recenterButton,
     fitButton,
     separator(),
@@ -317,6 +329,12 @@ export const initUi = () => {
   help.hidden = true
   help.innerHTML = `
     <div class="panel-title">Shortcuts</div>
+    <p><b>Modes</b> <b>1</b> edit &nbsp; <b>2</b> view &nbsp; <b>3</b>/<b>c</b> nav
+    &nbsp; <b>4</b> plane</p>
+    <p><b>Edit</b> drag moves a box, empty drag marquee-selects</p>
+    <p><b>View</b> drag rotates the diagram in its plane</p>
+    <p><b>Nav</b> camera orbit / pan / zoom &nbsp; <b>Plane</b> drag glides the
+    view over the surface</p>
     <p><b>Drag</b> move &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
     <p><b>Middle / right drag</b> or <b>Space+drag</b> pan &nbsp; <b>c</b> nav</p>
     <p><b>Drag empty space</b> marquee-select &nbsp; <b>Shift</b> add</p>
@@ -380,7 +398,10 @@ export const initUi = () => {
     canvasButton.textContent = `Canvas: ${canvasTheme === 'dark' ? 'D' : 'L'}`
     undoButton.disabled = !canUndo()
     redoButton.disabled = !canRedo()
-    navButton.classList.toggle('active', Boolean(controls.enabled))
+    const current = getMode()
+    modeButtons.forEach(node =>
+      node.classList.toggle('active', node.dataset.mode === current)
+    )
   }
 
   // Visible on-screen controls for touch devices (the long-press quadrants
@@ -402,12 +423,18 @@ export const initUi = () => {
   touchButton('H/E/S', 'Cycle curvature', cycleCurvature)
   touchButton('Grid', 'Toggle grid', toggleGrid)
   touchButton('Surf', 'Toggle surface', toggleSurface)
-  touchButton('Nav', 'Navigate mode', () => {
-    toggleNavigate()
+  // Touch: cycle through the four interaction modes.
+  const modeOrder = modeDefs.map(([value]) => value)
+  touchButton('Mode', 'Cycle interaction mode', () => {
+    const next =
+      modeOrder[(modeOrder.indexOf(getMode()) + 1) % modeOrder.length]
+    setMode(next)
     refresh()
+    toast(`Mode: ${next}`)
   })
 
   document.body.append(toolbar, panel, help, fileInput, touchBar)
   onSelectionChange(refresh)
+  window.addEventListener('geodetic:mode', refresh)
   refresh()
 }

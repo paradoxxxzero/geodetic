@@ -41,10 +41,12 @@ import {
 import {
   camera,
   controls,
+  getMode,
   raycaster,
   render,
   renderer,
   scene,
+  setMode,
   toggleNavigate,
 } from './render'
 import { surface } from './surface'
@@ -68,6 +70,17 @@ export const interactions = () => {
       }
     })
   }
+
+  // View mode: rotate the whole diagram in its plane (selection ignored).
+  const rotateDiagram = d => {
+    boxes.forEach(({ points, center }) => {
+      points.forEach(point => curvatureRotate(point, d))
+      curvatureRotate(center, d)
+    })
+  }
+  // Screen pixels -> radians for the view-mode drag rotation.
+  const ROTATE_SCALE = 0.004
+  let rotateState = null
 
   const projectToScreen = p => {
     const v = new Vector3(...p).project(camera)
@@ -264,6 +277,7 @@ export const interactions = () => {
   const onLinkPointerUp = event => {
     pointerIsDown = false
     dragState = null
+    rotateState = null
     if (linkSource) {
       finishLinkDrag(event.clientX, event.clientY)
       return
@@ -368,7 +382,12 @@ export const interactions = () => {
     render()
   }
   renderer.domElement.addEventListener('pointermove', event => {
-    if (controls.enabled || linkSource || marqueeActive) {
+    if (
+      controls.enabled ||
+      getMode() !== 'edit' ||
+      linkSource ||
+      marqueeActive
+    ) {
       return
     }
     raycaster.setFromCamera(pointer(event.clientX, event.clientY), camera)
@@ -429,6 +448,23 @@ export const interactions = () => {
           }
           pointerIsDown = true
           suppressInertia = false
+          const currentMode = getMode()
+          if (currentMode === 'plane') {
+            // Left drag glides the view over the surface; the window pan
+            // handler below does the actual camera translation.
+            panState = {
+              x: e.x0,
+              y: e.y0,
+              pos: camera.position.clone(),
+              target: controls.target.clone(),
+            }
+            renderer.domElement.style.cursor = 'grabbing'
+            return
+          }
+          if (currentMode === 'view') {
+            rotateState = { last: [e.x0, e.y0], recorded: false }
+            return
+          }
           raycaster.setFromCamera(pointer(e.x0, e.y0), camera)
           const hits = raycaster.intersectObjects(
             boxes.map(box => box.mesh),
@@ -479,6 +515,26 @@ export const interactions = () => {
           // client coordinates so the gesture also works with synthetic ones.
           const x = e.x ?? e.clientX
           const y = e.y ?? e.clientY
+          const currentMode = getMode()
+          if (currentMode === 'plane') {
+            // The window pointermove pan handler translates the camera.
+            return
+          }
+          if (currentMode === 'view') {
+            if (!rotateState) {
+              return
+            }
+            const dx = e.dx ?? x - rotateState.last[0]
+            const dy = e.dy ?? y - rotateState.last[1]
+            rotateState.last = [x, y]
+            if (!rotateState.recorded) {
+              record()
+              rotateState.recorded = true
+            }
+            rotateDiagram([dx * ROTATE_SCALE, dy * ROTATE_SCALE])
+            render()
+            return
+          }
           if (linkSource) {
             updateLinkPreview(x, y)
             return
@@ -667,7 +723,19 @@ export const interactions = () => {
       return
     }
 
-    if (key === 'c') {
+    if (key === '1') {
+      setMode('edit')
+      return
+    } else if (key === '2') {
+      setMode('view')
+      return
+    } else if (key === '3') {
+      setMode('nav')
+      return
+    } else if (key === '4') {
+      setMode('plane')
+      return
+    } else if (key === 'c') {
       toggleNavigate()
     } else if (key === 'a') {
       boxes.forEach(box => {

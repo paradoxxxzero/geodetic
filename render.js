@@ -256,15 +256,28 @@ export const reset = oldCurvature => {
   grid.visible = visibility.grid
 }
 
-// Navigate mode hands the pointer to OrbitControls (orbit/pan/zoom) instead of
-// the diagram-editing gestures; wheel zoom replaces the curvature wheel.
-export const toggleNavigate = () => {
-  controls.enabled = !controls.enabled
-  controls.enableZoom = controls.enabled
-  renderer.domElement.style.cursor = controls.enabled ? 'grab' : ''
+// Interaction modes. Only 'nav' hands the pointer to OrbitControls; the other
+// three keep the custom canvas gestures but reinterpret the left drag:
+//   edit  — select / move boxes, marquee, link (the default)
+//   view  — left drag rotates the whole diagram in its plane
+//   plane — left drag glides the view over the curved surface
+export let mode = 'edit'
+
+export const getMode = () => mode
+
+export const setMode = next => {
+  mode = next
+  controls.enabled = next === 'nav'
+  controls.enableZoom = next === 'nav'
+  renderer.domElement.style.cursor = next === 'nav' ? 'grab' : ''
   render()
-  return controls.enabled
+  // Let the toolbar/help reflect the new mode without importing the UI here.
+  window.dispatchEvent(new Event('geodetic:mode'))
+  return mode
 }
+
+// Kept for the existing Nav button / `c` key: toggle between nav and edit.
+export const toggleNavigate = () => setMode(mode === 'nav' ? 'edit' : 'nav')
 
 export const resetCamera = () => {
   camera.position.set(0, 0, -0.99)
