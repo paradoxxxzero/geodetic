@@ -3,7 +3,13 @@ import { gl, anisotropy, scene } from './gl/renderer'
 import { linearToSrgb, hexToRgb, rgbToHex } from './gl/color'
 import { createRibbon, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
-import { curve, curveCount, surfacePoint } from './math'
+import {
+  curvature,
+  curve,
+  curveCount,
+  surfacePoint,
+  curvatureSizeScale,
+} from './math'
 import {
   boxShape,
   shapeTessellation,
@@ -77,6 +83,24 @@ const borderColors = box =>
         : canvasColors[canvasTheme].line
   )
 
+// Shrink a box's outline radially about its centre for positively curved
+// surfaces (see curvatureSizeScale). The corners are projected back onto the
+// quadric so the box stays on the surface.
+export const applyCurvatureScale = box => {
+  const s = curvatureSizeScale(curvature)
+  if (s === 1) {
+    return
+  }
+  const [cx, cy, cz] = box.center
+  box.points = box.points.map(([x, y, z]) =>
+    surfacePoint({
+      x: cx + s * (x - cx),
+      y: cy + s * (y - cy),
+      z: cz + s * (z - cz),
+    })
+  )
+}
+
 export const createBox = box => {
   box.shape = boxShape(box.shape)
   // The shape the geometry was actually built with; rebuildBox() compares
@@ -129,6 +153,7 @@ export const createBox = box => {
     box.height,
     outline
   )
+  applyCurvatureScale(box)
   box.fans = rectangular ? BOX_CORNERS : fans
 
   // Rectangular boxes keep the geodesic EDGE x EDGE grid (each edge and each

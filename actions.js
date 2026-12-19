@@ -10,6 +10,7 @@ import {
   raySurface,
   xy,
   chartOf,
+  curvatureSpin,
 } from './math'
 import { canvas } from './gl/renderer'
 import {
@@ -158,6 +159,40 @@ export const resetOrientation = () => {
   record()
   selected.forEach(box => {
     box.points = getPoints(box.center, box.width, box.height)
+  })
+  render()
+}
+
+// One-shot: turn the target boxes (the selection, or every box when nothing is
+// selected) about their surface normal so their top edge reads horizontal in
+// the current viewer perspective. The screen-space tilt of the top edge drives
+// a rigid surface spin, mirroring the rotate handle's convention, so the boxes
+// stay on the quadric and undeformed.
+export const alignHorizontal = () => {
+  const selected = selectedBoxes()
+  const targets = selected.length ? selected : boxes
+  if (!targets.length) {
+    return
+  }
+  record()
+  const width = window.innerWidth
+  const height = window.innerHeight
+  targets.forEach(box => {
+    const [topRight, , , topRightLeft] = box.points
+    const a = camera.screenOf(topRight, width, height)
+    const b = camera.screenOf(topRightLeft, width, height)
+    let tilt = Math.atan2(a[1] - b[1], a[0] - b[0])
+    // Fold to the nearest horizontal so a box never flips upside down.
+    while (tilt > Math.PI / 2) {
+      tilt -= Math.PI
+    }
+    while (tilt < -Math.PI / 2) {
+      tilt += Math.PI
+    }
+    box.points = box.points.map(point =>
+      curvatureSpin([...point], box.center, -tilt)
+    )
+    updateBox(box)
   })
   render()
 }

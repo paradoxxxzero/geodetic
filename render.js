@@ -10,10 +10,9 @@ import {
 } from './gl/renderer'
 import { Camera, OrbitControls } from './gl/camera'
 import { Raycaster } from './gl/raycast'
-import { boundsOf } from './gl/math'
 import { hexToRgb } from './gl/color'
 
-import { createBox, updateBox, updateLayers } from './box'
+import { createBox, updateBox, updateLayers, applyCurvatureScale } from './box'
 import { createLink, updateLink } from './link'
 import { boxes, links } from './objects'
 import './style.css'
@@ -257,6 +256,9 @@ export const reset = oldCurvature => {
   boxes.forEach(box => {
     box.center = xy(chartOf(box.center, oldCurvature))
     box.points = outlinePoints(box.shape, box.center, box.width, box.height)
+    // Positive curvature compresses the disk, so rescale the outline to keep
+    // boxes reading at a consistent apparent size.
+    applyCurvatureScale(box)
   })
   // The backdrop samples the quadric, so its mesh follows the curvature too;
   // updateSurface() rewrites the positions in place (no reallocation).
@@ -292,31 +294,6 @@ export const resetCamera = () => {
   camera.zoom = Math.min(1, camera.aspect)
   camera.target = [0, 0, 0]
   controls.target = [0, 0, 0]
-  controls.update()
-  render()
-}
-
-// Frame every box by pulling the camera back along the view axis until the
-// diagram's bounding sphere fits the vertical field of view.
-export const fitView = () => {
-  const points = []
-  boxes.forEach(box => {
-    points.push(box.center, ...box.points)
-  })
-  if (!points.length) {
-    resetCamera()
-    return
-  }
-  const bounds = boundsOf(points)
-  const center = bounds.center
-  const radius = bounds.radius
-  const halfFov = (camera.fov * Math.PI) / 360
-  const distance = (radius / Math.tan(halfFov)) * 1.15 + 0.5
-  camera.position = [center[0], center[1], center[2] - distance]
-  camera.up = [0, 1, 0]
-  camera.target = center
-  camera.zoom = 1
-  controls.target = center
   controls.update()
   render()
 }

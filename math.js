@@ -60,6 +60,12 @@ export const chartExtent = c => {
   return Math.min(50, radius)
 }
 
+// Apparent-size compensation for positively curved surfaces: the sphere/disk is
+// more compact than the hyperbolic bowl, so the same world width covers a
+// larger fraction of the view. Shrink boxes a little as k goes positive so they
+// read at a consistent size across curvatures.
+export const curvatureSizeScale = c => (c > 0 ? 1 / (1 + 0.5 * c) : 1)
+
 export const curveCount = step => Math.max(2, Math.round(1 / step) + 1)
 
 const sample = (count, at) => {

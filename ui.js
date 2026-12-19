@@ -8,7 +8,6 @@ import {
   getMode,
   setMode,
   resetCamera,
-  fitView,
 } from './render'
 import { record, canUndo, canRedo } from './history'
 import { rebuildBox } from './box'
@@ -26,6 +25,7 @@ import {
   linkSelected,
   unlinkSelected,
   resetOrientation,
+  alignHorizontal,
   cycleCurvature,
   setCurvatureValue,
   toggleGrid,
@@ -132,7 +132,6 @@ export const initUi = () => {
     return node
   })
   const recenterButton = button('Home', 'Recenter the view', resetCamera)
-  const fitButton = button('Fit', 'Fit the diagram in view', fitView)
   const forceButton = button(
     'Force',
     'Force-directed layout (o): animate the diagram to equilibrium',
@@ -348,7 +347,6 @@ export const initUi = () => {
     separator(),
     ...modeButtons,
     recenterButton,
-    fitButton,
     forceButton,
     separator(),
     curvatureButton,
@@ -366,6 +364,11 @@ export const initUi = () => {
     surfaceButton,
     button('Fog', 'Toggle fog (f)', toggleFogView),
     button('Reset', 'Reset selected boxes orientation (r)', resetOrientation),
+    button(
+      'Level',
+      'Turn the selected boxes (or all) horizontal in the viewer perspective',
+      alignHorizontal
+    ),
     separator(),
     button('New', 'Restore the sample diagram', () => {
       newDiagram()
@@ -563,7 +566,7 @@ export const initUi = () => {
     <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
     <p><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+C/V</b> copy / paste</p>
     <p><b>L / U</b> link / unlink &nbsp; <b>R</b> reset orientation</p>
-    <p><b>C / Nav</b> orbit-pan-zoom &nbsp; <b>Home / Fit</b> recenter</p>
+    <p><b>C / Nav</b> orbit-pan-zoom &nbsp; <b>Home</b> recenter</p>
     <p><b>V</b> cycle curvature &nbsp; <b>Wheel / pinch</b> curvature (-5…5)</p>
     <p><b>G / S / F</b> grid / surface / fog &nbsp; grid spacing: drag the
     slider to pin it, click its value to follow the curvature</p>
