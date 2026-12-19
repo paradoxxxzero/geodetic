@@ -137,7 +137,9 @@ export const interactions = () => {
     const shouldRecord = pendingRecord
     pendingDelta = 0
     pendingRecord = false
-    if (delta) {
+    // A gesture queued just before switching to nav must not land there: in
+    // nav mode the wheel/pinch belong to the camera, not the curvature.
+    if (delta && !controls.enabled) {
       changeCurvature(delta, shouldRecord)
     }
   }
@@ -643,11 +645,19 @@ export const interactions = () => {
     .gesturable({
       listeners: {
         start: () => {
+          // In nav mode the pinch belongs to OrbitControls (camera dolly),
+          // exactly like the wheel; only the other modes drive curvature.
+          if (controls.enabled) {
+            return
+          }
           gestureScale = 1
           pendingDelta = 0
           pendingRecord = true
         },
         move: e => {
+          if (controls.enabled) {
+            return
+          }
           const delta =
             (e.scale - gestureScale) * 0.5 * (1 + Math.abs(curvature))
           gestureScale = e.scale
