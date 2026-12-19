@@ -16,7 +16,7 @@ import {
   circleFaceUVs,
   outlinePoints,
   shapeUVs,
-  subdivideTris,
+  polarTessellation,
   subdivideOutline,
 } from './shapes'
 import { DEFAULT_FONT } from './fonts'
@@ -33,10 +33,10 @@ const BOX_CORNERS = [0, EDGE - 1, 2 * (EDGE - 1), 3 * (EDGE - 1)]
 // The point shape is a dot, not a label: a fixed small size, no text texture.
 const POINT_SIZE = 0.06
 // Conforming tessellation for non-rectangular shapes (see createBox/updateBox):
-// the face is subdivided until no local edge exceeds FACE_TARGET / half-extent
-// (so world edges stay around FACE_TARGET) before being mapped onto the quadric,
-// and the border ribbon is built over the face's boundary loop so stroke and
-// face share the exact same silhouette.
+// the face is a polar grid over the subdivided outline (local edges stay around
+// FACE_TARGET / half-extent, so world edges stay around FACE_TARGET) before
+// being mapped onto the quadric, and the border ribbon is built over the face's
+// boundary loop so stroke and face share the exact same silhouette.
 const FACE_TARGET = 0.12
 
 // Rectangular faces keep the geodesic EDGE x EDGE grid, so the triangle
@@ -151,18 +151,19 @@ export const createBox = box => {
   // the shared square (see circleFaceUVs).
   const tess = shapeTessellation(box.shape)
   const { outline, fans } = tess
-  // Conforming tessellation for non-rectangular shapes: subdivide the face
-  // triangles and the outline by the same halving so every vertex can be mapped
-  // onto the quadric and the face + border hug the surface instead of cutting
-  // across it. The target is in local units; dividing by the world half-extent
-  // keeps world edges around FACE_TARGET at any box size.
+  // Conforming tessellation for non-rectangular shapes: the face is a polar
+  // grid over the subdivided outline and the border ribbon runs over the same
+  // loop, so every vertex can be mapped onto the quadric and the face + border
+  // hug the surface instead of cutting across it. The target is in local units;
+  // dividing by the world half-extent keeps world edges around FACE_TARGET at
+  // any box size.
   const half =
     (box.shape === 'circle' ? Math.max(box.width, box.height) : box.width) / 2
   const target = FACE_TARGET / Math.max(half, 1e-6)
+  const border = rectangular ? null : subdivideOutline(outline, target)
   const faceTess = rectangular
     ? null
-    : subdivideTris(outline, tess.tris, target)
-  const border = rectangular ? null : subdivideOutline(outline, target)
+    : polarTessellation(outline, border, target)
   box.faceMesh = faceTess
   box.borderMesh = border
   box.borderPoints = null
@@ -185,7 +186,7 @@ export const createBox = box => {
 
   // Rectangular boxes keep the geodesic EDGE x EDGE grid (each edge and each
   // cross-section sampled, so the face follows the quadric); every other shape
-  // is a subdivided fan over its outline, whose vertices sit on the surface.
+  // is a polar grid over its outline, whose vertices sit on the surface.
   // Buffers and topology are allocated once; only positions change when the
   // diagram is transformed.
   const vertexCount = rectangular ? EDGE * EDGE : faceVerts.length

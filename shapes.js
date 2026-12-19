@@ -208,62 +208,12 @@ export const earClip = outline => {
   return tris
 }
 
-// Recursively split every triangle of `tris` (indices into `outline`) into four
-// by edge midpoints until no edge is longer than `target` (local units). Shared
-// midpoints keep the mesh watertight and the outline boundary intact, so the
-// subdivided loop still matches the shape's silhouette. A fine mesh is what lets
-// the face hug the quadric: each vertex is mapped onto the surface, and small
-// triangles approximate the curvature instead of cutting across it as one flat
-// fan would.
-export const subdivideTris = (outline, tris, target) => {
-  const verts = outline.map(([x, y]) => [x, y])
-  let idx = tris.slice()
-  const cache = new Map()
-  const mid = (a, b) => {
-    const key = a < b ? `${a}:${b}` : `${b}:${a}`
-    let m = cache.get(key)
-    if (m === undefined) {
-      m = verts.length
-      verts.push([
-        (verts[a][0] + verts[b][0]) / 2,
-        (verts[a][1] + verts[b][1]) / 2,
-      ])
-      cache.set(key, m)
-    }
-    return m
-  }
-  const edge = (a, b) =>
-    Math.hypot(verts[a][0] - verts[b][0], verts[a][1] - verts[b][1])
-  let guard = 100000
-  let changed = true
-  while (changed && guard-- > 0) {
-    changed = false
-    const next = []
-    for (let t = 0; t < idx.length; t += 3) {
-      const a = idx[t]
-      const b = idx[t + 1]
-      const c = idx[t + 2]
-      if (Math.max(edge(a, b), edge(b, c), edge(c, a)) > target) {
-        const ab = mid(a, b)
-        const bc = mid(b, c)
-        const ca = mid(c, a)
-        next.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
-        changed = true
-      } else {
-        next.push(a, b, c)
-      }
-    }
-    idx = next
-  }
-  return { verts, tris: idx }
-}
-
 // Subdivide the outline loop by recursively halving each edge until it is no
-// longer than `target` (local units). This is the same halving subdivideTris
-// applies to boundary edges, so the subdivided outline and the face's boundary
-// coincide exactly — the border ribbon can be built over it without diverging
-// from the face (which showed as a doubled line). `cornerAt[i]` is the index of
-// outline vertex i in the result, for placing the corner fans.
+// longer than `target` (local units). The polar face tessellation (see
+// polarTessellation) uses this loop as its outermost ring, and the border
+// ribbon is built over the same loop, so stroke and face share one silhouette.
+// `cornerAt[i]` is the index of outline vertex i in the result, for placing
+// the corner fans.
 const halveEdge = (a, b, target, out) => {
   if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= target) {
     out.push(a)
@@ -282,6 +232,64 @@ export const subdivideOutline = (outline, target) => {
     halveEdge(outline[i], outline[(i + 1) % n], target, verts)
   }
   return { verts, cornerAt }
+}
+
+// Polar face tessellation over the subdivided outline. Every shipped outline
+// is star-shaped about its vertex centroid (the concave folder/tab notches
+// included), so each boundary point joins to the centre by a ray that stays
+// inside. Rings at scales j / rings interpolate along those rays; the quads
+// between consecutive rings tile the face, and the outermost ring is exactly
+// the subdivided outline the border ribbon runs over.
+//
+// A polar grid replaces refining the ear-clip fan for two reasons. Ear
+// clipping ring-shaped outlines fans from a single vertex, and refining those
+// long diagonals per triangle — splitting a triangle when ANY of its edges is
+// long, while its neighbour sharing the edge may not split — leaves
+// T-junctions: the extra midpoint sits off the neighbour's chord once the
+// face is mapped onto the quadric, opening the thin cracks seen on circles
+// and ellipses. The polar grid is watertight by construction (every edge is
+// shared by the two quads around it) and stays small: radial edges are
+// |B - centre| / rings and tangential edges shrink with the ring scale, so
+// nothing is refined past the target.
+export const polarTessellation = (outline, border, target) => {
+  const loop = border.verts
+  const n = loop.length
+  let cx = 0
+  let cy = 0
+  for (const [x, y] of outline) {
+    cx += x
+    cy += y
+  }
+  cx /= outline.length
+  cy /= outline.length
+  let maxR = 0
+  for (const [x, y] of loop) {
+    maxR = Math.max(maxR, Math.hypot(x - cx, y - cy))
+  }
+  const rings = Math.max(1, Math.ceil(maxR / target))
+  const verts = [[cx, cy]]
+  for (let j = 1; j <= rings; j++) {
+    const s = j / rings
+    for (const [x, y] of loop) {
+      verts.push([cx + s * (x - cx), cy + s * (y - cy)])
+    }
+  }
+  const ringAt = (j, i) => 1 + (j - 1) * n + (((i % n) + n) % n)
+  const tris = []
+  // Innermost band fans from the centre; outer bands are quads split in two.
+  for (let i = 0; i < n; i++) {
+    tris.push(0, ringAt(1, i), ringAt(1, i + 1))
+  }
+  for (let j = 1; j < rings; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = ringAt(j, i)
+      const b = ringAt(j, i + 1)
+      const c = ringAt(j + 1, i + 1)
+      const d = ringAt(j + 1, i)
+      tris.push(a, c, b, a, d, c)
+    }
+  }
+  return { verts, tris }
 }
 
 // Ray-casting point-in-polygon test.
