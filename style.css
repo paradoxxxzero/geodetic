@@ -76,6 +76,20 @@ canvas {
   cursor: default;
 }
 
+.toolbar select.tool-select {
+  padding: 5px 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-fg);
+  cursor: pointer;
+}
+
+.toolbar select.tool-select:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
 .tool-sep {
   width: 1px;
   height: 20px;

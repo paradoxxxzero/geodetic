@@ -12,8 +12,11 @@ import {
 import { record, canUndo, canRedo } from './history'
 import { rebuildBox } from './box'
 import {
+  CANVAS_THEMES,
   canvasColors,
   canvasTheme,
+  canvasStyle,
+  setCanvasStyle,
   toggleUiTheme,
   toggleCanvasTheme,
 } from './theme'
@@ -109,6 +112,21 @@ export const initUi = () => {
   })
   const canvasButton = button('Canvas', 'Toggle canvas theme', () => {
     toggleCanvasTheme()
+    applyCanvasTheme()
+    render()
+    refresh()
+  })
+  // Canvas palette picker; the Canvas button flips the light/dark variation
+  // of whichever style is chosen.
+  const styleSelect = el('select', 'tool-select')
+  styleSelect.title = 'Canvas palette'
+  CANVAS_THEMES.forEach(({ value, label }) => {
+    const option = el('option', null, label)
+    option.value = value
+    styleSelect.append(option)
+  })
+  styleSelect.addEventListener('change', () => {
+    setCanvasStyle(styleSelect.value)
     applyCanvasTheme()
     render()
     refresh()
@@ -391,6 +409,7 @@ export const initUi = () => {
     }),
     separator(),
     uiButton,
+    styleSelect,
     canvasButton,
     button('?', 'Show keyboard and touch shortcuts', () => {
       help.hidden = !help.hidden
@@ -647,6 +666,9 @@ export const initUi = () => {
     curvatureButton.title = `Curvature ${curvature.toFixed(2)} — click to jump to the next canonical value`
     uiButton.textContent = `UI: ${document.documentElement.dataset.uiTheme === 'dark' ? 'D' : 'L'}`
     canvasButton.textContent = `Canvas: ${canvasTheme === 'dark' ? 'D' : 'L'}`
+    if (document.activeElement !== styleSelect) {
+      styleSelect.value = canvasStyle
+    }
     undoButton.disabled = !canUndo()
     redoButton.disabled = !canRedo()
     const current = getMode()
