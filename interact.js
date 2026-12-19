@@ -30,14 +30,7 @@ import {
 } from './actions'
 import { updateBox } from './box'
 import { boxes, links } from './objects'
-import {
-  curvature,
-  curvatureRotate,
-  surfacePoint,
-  chartOf,
-  xy,
-  curvatureMove,
-} from './math'
+import { curvature, curvatureRotate, surfacePoint, curvatureMove } from './math'
 import {
   camera,
   controls,
@@ -449,42 +442,39 @@ export const interactions = () => {
           pointerIsDown = true
           suppressInertia = false
           const currentMode = getMode()
-          if (currentMode === 'plane') {
-            // Left drag glides the view over the surface; the window pan
-            // handler below does the actual camera translation.
-            panState = {
-              x: e.x0,
-              y: e.y0,
-              pos: camera.position.clone(),
-              target: controls.target.clone(),
-            }
-            renderer.domElement.style.cursor = 'grabbing'
-            return
-          }
-          if (currentMode === 'view') {
-            rotateState = { last: [e.x0, e.y0], recorded: false }
-            return
-          }
           raycaster.setFromCamera(pointer(e.x0, e.y0), camera)
           const hits = raycaster.intersectObjects(
             boxes.map(box => box.mesh),
             false
           )
-          if (e.shiftKey && hits.length) {
+          // Empty-space drag is mode-specific; dragging a box always moves it.
+          if (!hits.length) {
+            if (currentMode === 'plane') {
+              // Glide the view over the surface; the window pan handler below
+              // does the actual camera translation.
+              panState = {
+                x: e.x0,
+                y: e.y0,
+                pos: camera.position.clone(),
+                target: controls.target.clone(),
+              }
+              renderer.domElement.style.cursor = 'grabbing'
+            } else if (currentMode === 'view') {
+              rotateState = { last: [e.x0, e.y0], recorded: false }
+            } else if (currentMode === 'edit') {
+              marqueeActive = true
+              suppressInertia = true
+              marqueeShift = e.shiftKey
+              marqueeStart = [e.x0, e.y0]
+              marquee.style.display = 'block'
+              updateMarquee(e.x0, e.y0)
+            }
+            return
+          }
+          if (currentMode === 'edit' && e.shiftKey) {
             linkSource = boxes.find(box => box.mesh === hits[0].object)
             suppressInertia = true
             updateLinkPreview(e.x0, e.y0)
-            return
-          }
-          if (!hits.length) {
-            // Empty space: rubber-band selection replaces rotate-all; select
-            // everything first (A) and drag to rotate the whole diagram.
-            marqueeActive = true
-            suppressInertia = true
-            marqueeShift = e.shiftKey
-            marqueeStart = [e.x0, e.y0]
-            marquee.style.display = 'block'
-            updateMarquee(e.x0, e.y0)
             return
           }
           dragRecorded = false
@@ -516,24 +506,24 @@ export const interactions = () => {
           const x = e.x ?? e.clientX
           const y = e.y ?? e.clientY
           const currentMode = getMode()
-          if (currentMode === 'plane') {
-            // The window pointermove pan handler translates the camera.
-            return
-          }
-          if (currentMode === 'view') {
-            if (!rotateState) {
+          // Empty-space gestures only run while no box drag is active.
+          if (!dragState) {
+            if (currentMode === 'plane') {
+              // The window pointermove pan handler translates the camera.
               return
             }
-            const dx = e.dx ?? x - rotateState.last[0]
-            const dy = e.dy ?? y - rotateState.last[1]
-            rotateState.last = [x, y]
-            if (!rotateState.recorded) {
-              record()
-              rotateState.recorded = true
+            if (currentMode === 'view' && rotateState) {
+              const dx = e.dx ?? x - rotateState.last[0]
+              const dy = e.dy ?? y - rotateState.last[1]
+              rotateState.last = [x, y]
+              if (!rotateState.recorded) {
+                record()
+                rotateState.recorded = true
+              }
+              rotateDiagram([-dx * ROTATE_SCALE, -dy * ROTATE_SCALE])
+              render()
+              return
             }
-            rotateDiagram([dx * ROTATE_SCALE, dy * ROTATE_SCALE])
-            render()
-            return
           }
           if (linkSource) {
             updateLinkPreview(x, y)
@@ -565,23 +555,13 @@ export const interactions = () => {
             if (!center) {
               return
             }
-            // Keep the target inside the chart disk: beyond it the sheet
-            // flares away from the camera and the box would shrink to a
-            // sliver (spherical folds at 1/√k like xy() does).
-            const chart = chartOf([center.x, center.y, center.z])
-            const radius = Math.hypot(chart[0], chart[1])
-            const rMax =
-              curvature > 0
-                ? 1 / Math.sqrt(curvature)
-                : curvature < 0
-                  ? 3
-                  : Infinity
-            const scale = radius > rMax ? rMax / radius : 1
-            const target = xy([chart[0] * scale, chart[1] * scale])
             // Carry the recorded corners by the surface isometry that maps the
             // grab-time centre onto the target. A Euclidean 3D translation
             // would lift the corners off the quadric and deform the box; the
-            // isometry keeps them on the surface and rigid.
+            // isometry keeps them on the surface and rigid. There is no
+            // chart-radius clamp: the box follows the mouse at every
+            // curvature instead of being capped near the disk edge.
+            const target = [center.x, center.y, center.z]
             box.points = dragState.points[i].map(point =>
               curvatureMove([...point], dragState.centers[i], target)
             )

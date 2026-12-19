@@ -331,10 +331,11 @@ export const initUi = () => {
     <div class="panel-title">Shortcuts</div>
     <p><b>Modes</b> <b>1</b> edit &nbsp; <b>2</b> view &nbsp; <b>3</b>/<b>c</b> nav
     &nbsp; <b>4</b> plane</p>
-    <p><b>Edit</b> drag moves a box, empty drag marquee-selects</p>
-    <p><b>View</b> drag rotates the diagram in its plane</p>
-    <p><b>Nav</b> camera orbit / pan / zoom &nbsp; <b>Plane</b> drag glides the
-    view over the surface</p>
+    <p>Dragging a <b>box</b> moves it in every mode; the <b>empty-space</b>
+    drag follows the mode</p>
+    <p><b>Edit</b> empty drag marquee-selects &nbsp; <b>View</b> empty drag
+    rotates the diagram &nbsp; <b>Plane</b> empty drag glides the view</p>
+    <p><b>Nav</b> camera orbit / pan / zoom</p>
     <p><b>Drag</b> move &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
     <p><b>Middle / right drag</b> or <b>Space+drag</b> pan &nbsp; <b>c</b> nav</p>
     <p><b>Drag empty space</b> marquee-select &nbsp; <b>Shift</b> add</p>
