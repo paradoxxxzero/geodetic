@@ -317,6 +317,68 @@ canvas {
   cursor: pointer;
 }
 
+/* ---- Transform handles on the selected box ---- */
+.handles {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: none;
+  pointer-events: none;
+}
+
+.handle {
+  position: fixed;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border: 1px solid var(--ui-accent);
+  border-radius: 3px;
+  background: var(--ui-bg);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.handle-rotate,
+.handle-link {
+  border-radius: 50%;
+}
+
+.handle-nw,
+.handle-se {
+  cursor: nwse-resize;
+}
+
+.handle-ne,
+.handle-sw {
+  cursor: nesw-resize;
+}
+
+.handle-n,
+.handle-s {
+  cursor: ns-resize;
+}
+
+.handle-e,
+.handle-w {
+  cursor: ew-resize;
+}
+
+.handle-rotate {
+  cursor: grab;
+}
+
+.handle-link {
+  cursor: crosshair;
+}
+
+@media (pointer: coarse) {
+  .handle {
+    width: 18px;
+    height: 18px;
+    margin: -9px;
+  }
+}
+
 /* ---- Touch devices: bigger targets, safe areas ---- */
 @media (pointer: coarse) {
   .tool-btn {

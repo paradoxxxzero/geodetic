@@ -1,4 +1,5 @@
 import { interactions } from './interact'
+import { initHandles } from './handles'
 import {
   camera,
   initialize3d,
@@ -47,4 +48,5 @@ size()
 
 interactions()
 initUi()
+initHandles()
 render()
