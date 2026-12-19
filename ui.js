@@ -1,7 +1,15 @@
 // Compact floating toolbar + selection inspector + help/shortcuts.
 import { boxes, links } from './objects'
 import { curvature } from './math'
-import { onSelectionChange, applyCanvasTheme, render } from './render'
+import {
+  onSelectionChange,
+  applyCanvasTheme,
+  render,
+  controls,
+  toggleNavigate,
+  resetCamera,
+  fitView,
+} from './render'
 import { record, canUndo, canRedo } from './history'
 import { rebuildBox } from './box'
 import {
@@ -32,6 +40,10 @@ import {
   saveDiagram,
   loadDiagram,
   exportImage,
+  duplicateSelected,
+  alignSelected,
+  distributeSelected,
+  changeCurvature,
 } from './actions'
 
 const el = (tag, className, text) => {
@@ -90,6 +102,21 @@ export const initUi = () => {
   })
   const undoButton = button('Undo', 'Undo (history)', undoAction)
   const redoButton = button('Redo', 'Redo (history)', redoAction)
+  const navButton = button(
+    'Nav',
+    'Navigate mode (c): orbit, pan and zoom',
+    () => {
+      toggleNavigate()
+      refresh()
+    }
+  )
+  const recenterButton = button('Home', 'Recenter the view', resetCamera)
+  const fitButton = button('Fit', 'Fit the diagram in view', fitView)
+  const dupButton = button(
+    'Dup',
+    'Duplicate selected (Ctrl+D)',
+    duplicateSelected
+  )
 
   const curvatureSlider = el('input')
   curvatureSlider.type = 'range'
@@ -102,6 +129,21 @@ export const initUi = () => {
     setCurvatureValue(Number(curvatureSlider.value))
   )
   const curvatureValue = el('span', 'tool-value', '-1.00')
+
+  // Curvature gauge: the slider plus tick marks at the canonical H/E/S values.
+  const gauge = el('div', 'tool-gauge')
+  gauge.append(curvatureSlider)
+  const ticks = el('div', 'tool-ticks')
+  ;[
+    [-1, 'H'],
+    [0, 'E'],
+    [1, 'S'],
+  ].forEach(([value, label]) => {
+    const tick = el('span', 'tool-tick', label)
+    tick.style.left = `${((value + 5) / 10) * 100}%`
+    ticks.append(tick)
+  })
+  gauge.append(ticks)
 
   const fileInput = el('input')
   fileInput.type = 'file'
@@ -130,12 +172,17 @@ export const initUi = () => {
     button('Del', 'Delete selected boxes and links', deleteSelected),
     button('Link', 'Link all selected boxes', linkSelected),
     button('Unlink', 'Unlink selected boxes', unlinkSelected),
+    dupButton,
     separator(),
     undoButton,
     redoButton,
     separator(),
+    navButton,
+    recenterButton,
+    fitButton,
+    separator(),
     curvatureButton,
-    curvatureSlider,
+    gauge,
     curvatureValue,
     separator(),
     button('Grid', 'Toggle the grid (g)', toggleGrid),
@@ -207,12 +254,40 @@ export const initUi = () => {
   linkInput.addEventListener('change', () => setLinkColor(linkInput.value))
   linkRow.append(el('label', null, 'Link'), linkInput)
 
+  // Align / distribute act on the selection in chart space.
+  const arrangeRow = el('div', 'field-row arrange-row')
+  const arrangeButtons = el('div', 'arrange-buttons')
+  const addArrange = (label, title, onClick) => {
+    const b = el('button', 'tool-btn mini', label)
+    b.type = 'button'
+    b.title = title
+    b.addEventListener('click', onClick)
+    arrangeButtons.append(b)
+  }
+  addArrange('L', 'Align left', () => alignSelected('left'))
+  addArrange('C', 'Align horizontal centres', () => alignSelected('hcenter'))
+  addArrange('R', 'Align right', () => alignSelected('right'))
+  addArrange('T', 'Align top', () => alignSelected('top'))
+  addArrange('M', 'Align vertical middles', () => alignSelected('vmiddle'))
+  addArrange('B', 'Align bottom', () => alignSelected('bottom'))
+  addArrange('⇔', 'Distribute horizontally', () => distributeSelected('h'))
+  addArrange('⇕', 'Distribute vertically', () => distributeSelected('v'))
+  arrangeRow.append(el('label', null, 'Arrange'), arrangeButtons)
+
   const hint = el(
     'div',
     'field-hint',
     'Link colour applies to selected links, or all links if none is selected.'
   )
-  panel.append(panelTitle, textRow, colorRow, sizeRow, linkRow, hint)
+  panel.append(
+    panelTitle,
+    textRow,
+    colorRow,
+    sizeRow,
+    linkRow,
+    arrangeRow,
+    hint
+  )
 
   const help = el('div', 'panel help')
   help.id = 'geodetic-help'
@@ -220,15 +295,18 @@ export const initUi = () => {
   help.innerHTML = `
     <div class="panel-title">Shortcuts</div>
     <p><b>Drag</b> move / rotate &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
+    <p><b>Shift+drag</b> from a box to link it</p>
     <p><b>Click</b> select &nbsp; <b>Shift</b> add &nbsp; <b>Ctrl</b> toggle</p>
     <p><b>Double-click</b> add or edit a box</p>
+    <p><b>Arrows</b> nudge &nbsp; <b>[ / ]</b> resize</p>
     <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
+    <p><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+C/V</b> copy / paste</p>
     <p><b>L / U</b> link / unlink &nbsp; <b>R</b> reset orientation</p>
-    <p><b>C</b> camera controls &nbsp; <b>V</b> cycle curvature</p>
-    <p><b>Wheel / pinch</b> change curvature continuously (-5…5)</p>
+    <p><b>C / Nav</b> orbit-pan-zoom &nbsp; <b>Home / Fit</b> recenter</p>
+    <p><b>V</b> cycle curvature &nbsp; <b>Wheel / pinch</b> curvature (-5…5)</p>
     <p><b>G / S / F</b> grid / surface / fog</p>
     <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>
-    <p>Touch: long-press a screen quadrant for view controls.</p>`
+    <p>Touch: on-screen bar or long-press a screen quadrant.</p>`
 
   const refresh = () => {
     const chosenBoxes = boxes.filter(box => box.selected)
@@ -269,9 +347,34 @@ export const initUi = () => {
     canvasButton.textContent = `Canvas: ${canvasTheme === 'dark' ? 'D' : 'L'}`
     undoButton.disabled = !canUndo()
     redoButton.disabled = !canRedo()
+    navButton.classList.toggle('active', Boolean(controls.enabled))
   }
 
-  document.body.append(toolbar, panel, help, fileInput)
+  // Visible on-screen controls for touch devices (the long-press quadrants
+  // remain as a shortcut, but are not discoverable on their own).
+  const touchBar = el('div', 'touch-bar')
+  const touchButton = (label, title, onClick) => {
+    const b = el('button', 'tool-btn', label)
+    b.type = 'button'
+    b.title = title
+    b.addEventListener('click', onClick)
+    touchBar.append(b)
+  }
+  touchButton('−', 'Curvature down', () =>
+    changeCurvature(-0.15 * (1 + Math.abs(curvature)))
+  )
+  touchButton('+', 'Curvature up', () =>
+    changeCurvature(0.15 * (1 + Math.abs(curvature)))
+  )
+  touchButton('H/E/S', 'Cycle curvature', cycleCurvature)
+  touchButton('Grid', 'Toggle grid', toggleGrid)
+  touchButton('Surf', 'Toggle surface', toggleSurface)
+  touchButton('Nav', 'Navigate mode', () => {
+    toggleNavigate()
+    refresh()
+  })
+
+  document.body.append(toolbar, panel, help, fileInput, touchBar)
   onSelectionChange(refresh)
   refresh()
 }

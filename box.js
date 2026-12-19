@@ -10,7 +10,7 @@ import {
   MeshBasicMaterial,
   CanvasTexture,
 } from 'three'
-import { curve, curveCount, getPoints } from './math'
+import { curve, curveCount, getPoints, surfacePoint } from './math'
 import { makeTextTexture, scene } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
@@ -160,7 +160,11 @@ export const updateBox = box => {
   line.geometry.computeBoundingSphere()
 
   line.material.color.set(
-    box.selected ? selectionColor : canvasColors[canvasTheme].line
+    box.selected
+      ? selectionColor
+      : box.hovered
+        ? canvasColors[canvasTheme].hover
+        : canvasColors[canvasTheme].line
   )
 }
 
@@ -178,14 +182,25 @@ export const removeBox = box => {
 }
 
 // Recreate the texture/geometry after a style change while keeping the
-// box's orientation (its geodesic corner points) intact.
+// box's orientation (its geodesic corner points) intact. The corners are
+// rescaled radially from the centre by the new/old width ratio, so a font
+// size or text change resizes the box without snapping its rotation.
 export const rebuildBox = box => {
-  const points = box.points?.map(point => [...point])
+  const oldPoints = box.points?.map(point => [...point])
+  const oldWidth = box.width
   scene.remove(box.mesh)
   disposeObject(box.mesh)
   createBox(box)
-  if (points) {
-    box.points = points
+  if (oldPoints && oldWidth) {
+    const scale = box.width / oldWidth
+    const [cx, cy, cz] = box.center
+    box.points = oldPoints.map(([x, y, z]) =>
+      surfacePoint({
+        x: cx + scale * (x - cx),
+        y: cy + scale * (y - cy),
+        z: cz + scale * (z - cz),
+      })
+    )
     updateBox(box)
   }
   scene.add(box.mesh)

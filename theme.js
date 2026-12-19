@@ -10,12 +10,14 @@ export const canvasColors = {
     grid: 0x0099ff,
     surface: 0x0044ff,
     line: 0x000000,
+    hover: 0x2f6df6,
   },
   dark: {
     background: 0x10141c,
     grid: 0x4d94ff,
     surface: 0x2255cc,
     line: 0xe6ecf5,
+    hover: 0x74a7ff,
   },
 }
 

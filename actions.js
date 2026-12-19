@@ -1,8 +1,15 @@
 // Commands shared by the toolbar, the keyboard and the pointer interactions.
 import { boxes, links, resetToDefaults } from './objects'
-import { addBox, removeBox, changeBoxText, rebuildBox } from './box'
+import { addBox, removeBox, changeBoxText, rebuildBox, updateBox } from './box'
 import { addLink, removeLink } from './link'
-import { curvature, setCurvature, getPoints, surfacePoint } from './math'
+import {
+  curvature,
+  setCurvature,
+  getPoints,
+  surfacePoint,
+  xy,
+  chartOf,
+} from './math'
 import { render, reset, set, clearScene, renderer, toggleFog } from './render'
 import { grid } from './grid'
 import { surface } from './surface'
@@ -138,19 +145,24 @@ export const resetOrientation = () => {
 
 const clampCurvature = value => Math.max(-5, Math.min(5, value))
 
-export const setCurvatureValue = value => {
+// `shouldRecord` is false for continuous gestures (wheel/pinch) that coalesce
+// many deltas into one undo step; the gesture records once at its start.
+export const setCurvatureValue = (value, shouldRecord = true) => {
   const next = clampCurvature(value)
   if (Math.abs(next - curvature) < 1e-6) {
     return
   }
-  record()
+  if (shouldRecord) {
+    record()
+  }
   const oldCurvature = curvature
   setCurvature(next)
   reset(oldCurvature)
   render()
 }
 
-export const changeCurvature = delta => setCurvatureValue(curvature + delta)
+export const changeCurvature = (delta, shouldRecord = true) =>
+  setCurvatureValue(curvature + delta, shouldRecord)
 
 export const cycleCurvature = () => {
   setCurvatureValue(curvature === -1 ? 0 : curvature === 0 ? 1 : -1)
@@ -207,6 +219,164 @@ export const setLinkColor = hex => {
   const color = hexRgb(hex)
   chosen.forEach(link => {
     link.color = color
+  })
+  render()
+}
+
+export const connectBoxes = (a, b) => {
+  if (!a || !b || a === b) {
+    return
+  }
+  if (links.some(link => link.boxes.includes(a) && link.boxes.includes(b))) {
+    return
+  }
+  record()
+  addLink({ boxes: [a, b], color: null })
+  render()
+}
+
+// Move a box to a chart-space position, rebuilding its corners. Orientation is
+// reset to axis-aligned; align/distribute are layout tidying actions.
+const moveBoxToChart = (box, u, v) => {
+  box.center = xy([u, v])
+  box.points = getPoints(box.center, box.width, box.height)
+  updateBox(box)
+}
+
+export const alignSelected = mode => {
+  const selected = selectedBoxes()
+  if (selected.length < 2) {
+    return
+  }
+  record()
+  const charts = selected.map(box => chartOf(box.center))
+  const us = charts.map(chart => chart[0])
+  const vs = charts.map(chart => chart[1])
+  const mean = values => values.reduce((a, b) => a + b, 0) / values.length
+  let targetU = null
+  let targetV = null
+  if (mode === 'left') targetU = Math.min(...us)
+  if (mode === 'right') targetU = Math.max(...us)
+  if (mode === 'hcenter') targetU = mean(us)
+  if (mode === 'top') targetV = Math.max(...vs)
+  if (mode === 'bottom') targetV = Math.min(...vs)
+  if (mode === 'vmiddle') targetV = mean(vs)
+  selected.forEach((box, i) => {
+    moveBoxToChart(
+      box,
+      targetU === null ? charts[i][0] : targetU,
+      targetV === null ? charts[i][1] : targetV
+    )
+  })
+  render()
+}
+
+export const distributeSelected = mode => {
+  const selected = selectedBoxes()
+  if (selected.length < 3) {
+    return
+  }
+  record()
+  const horizontal = mode === 'h'
+  const axis = chart => (horizontal ? chart[0] : chart[1])
+  const sorted = [...selected].sort(
+    (a, b) => axis(chartOf(a.center)) - axis(chartOf(b.center))
+  )
+  const first = axis(chartOf(sorted[0].center))
+  const last = axis(chartOf(sorted[sorted.length - 1].center))
+  const step = (last - first) / (sorted.length - 1)
+  sorted.forEach((box, i) => {
+    const target = first + step * i
+    const [u, v] = chartOf(box.center)
+    moveBoxToChart(box, horizontal ? target : u, horizontal ? v : target)
+  })
+  render()
+}
+
+export const scaleSelected = factor => {
+  const selected = selectedBoxes()
+  if (!selected.length) {
+    return
+  }
+  record()
+  selected.forEach(box => {
+    box.fontSize = Math.max(
+      32,
+      Math.min(1024, Math.round((box.fontSize ?? 256) * factor))
+    )
+    rebuildBox(box)
+  })
+  render()
+}
+
+const cloneBox = (box, du, dv) => {
+  const [u, v] = chartOf(box.center)
+  const copy = {
+    text: box.text,
+    center: xy([u + du, v + dv]),
+    color: [...box.color],
+    fontSize: box.fontSize ?? 256,
+  }
+  addBox(copy)
+  return copy
+}
+
+export const duplicateSelected = () => {
+  const selected = selectedBoxes()
+  if (!selected.length) {
+    return
+  }
+  record()
+  const copies = selected.map(box => cloneBox(box, 0.3, 0.3))
+  const linked = links.filter(link =>
+    link.boxes.every(box => selected.includes(box))
+  )
+  selected.forEach(box => {
+    box.selected = false
+  })
+  copies.forEach(box => {
+    box.selected = true
+  })
+  linked.forEach(link => {
+    addLink({
+      boxes: [
+        copies[selected.indexOf(link.boxes[0])],
+        copies[selected.indexOf(link.boxes[1])],
+      ],
+      color: link.color,
+    })
+  })
+  render()
+}
+
+let clipboard = null
+
+export const copySelected = () => {
+  const selected = selectedBoxes()
+  if (!selected.length) {
+    return
+  }
+  clipboard = selected.map(box => ({
+    text: box.text,
+    chart: chartOf(box.center),
+    color: [...box.color],
+    fontSize: box.fontSize ?? 256,
+  }))
+}
+
+export const pasteClipboard = () => {
+  if (!clipboard?.length) {
+    return
+  }
+  record()
+  const copies = clipboard.map(item =>
+    cloneBox({ ...item, center: xy(item.chart) }, 0.3, 0.3)
+  )
+  boxes.forEach(box => {
+    box.selected = false
+  })
+  copies.forEach(box => {
+    box.selected = true
   })
   render()
 }

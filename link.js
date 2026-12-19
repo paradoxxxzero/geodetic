@@ -59,7 +59,11 @@ export const updateLink = link => {
 
   const selected = link.selected || boxes.every(box => box.selected)
   line.material.color.set(
-    selected ? selectionColor : (link.color ?? canvasColors[canvasTheme].line)
+    selected
+      ? selectionColor
+      : link.hovered
+        ? canvasColors[canvasTheme].hover
+        : (link.color ?? canvasColors[canvasTheme].line)
   )
 }
 

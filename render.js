@@ -1,8 +1,11 @@
 import {
+  Box3,
   Color,
   PerspectiveCamera,
   Raycaster,
   Scene,
+  Sphere,
+  Vector3,
   WebGLRenderer,
   AmbientLight,
   PointLight,
@@ -195,4 +198,52 @@ export const reset = oldCurvature => {
   set()
   surface.visible = visibility.surface
   grid.visible = visibility.grid
+}
+
+// Navigate mode hands the pointer to OrbitControls (orbit/pan/zoom) instead of
+// the diagram-editing gestures; wheel zoom replaces the curvature wheel.
+export const toggleNavigate = () => {
+  controls.enabled = !controls.enabled
+  controls.enableZoom = controls.enabled
+  renderer.domElement.style.cursor = controls.enabled ? 'grab' : ''
+  render()
+  return controls.enabled
+}
+
+export const resetCamera = () => {
+  camera.position.set(0, 0, -0.99)
+  camera.up.set(0, 1, 0)
+  camera.lookAt(0, 0, 10)
+  camera.zoom = Math.min(1, camera.aspect)
+  camera.updateProjectionMatrix()
+  controls.target.set(0, 0, 0)
+  controls.update()
+  render()
+}
+
+// Frame every box by pulling the camera back along the view axis until the
+// diagram's bounding sphere fits the vertical field of view.
+export const fitView = () => {
+  const points = []
+  boxes.forEach(box => {
+    points.push(box.center, ...box.points)
+  })
+  if (!points.length) {
+    resetCamera()
+    return
+  }
+  const bounds = new Box3()
+  points.forEach(point => bounds.expandByPoint(new Vector3(...point)))
+  const center = bounds.getCenter(new Vector3())
+  const radius = bounds.getBoundingSphere(new Sphere()).radius
+  const halfFov = (camera.fov * Math.PI) / 360
+  const distance = (radius / Math.tan(halfFov)) * 1.15 + 0.5
+  camera.position.set(center.x, center.y, center.z - distance)
+  camera.up.set(0, 1, 0)
+  camera.lookAt(center)
+  camera.zoom = 1
+  camera.updateProjectionMatrix()
+  controls.target.copy(center)
+  controls.update()
+  render()
 }
