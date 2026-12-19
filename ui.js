@@ -273,7 +273,22 @@ export const initUi = () => {
 
   const panel = el('div', 'panel inspector')
   panel.id = 'geodetic-inspector'
-  const panelTitle = el('div', 'panel-title', 'Selection')
+  // The title doubles as a collapse toggle: on phones the sheet would cover
+  // the diagram, so it starts collapsed to a summary bar.
+  const panelTitle = el('div', 'panel-title')
+  const panelTitleText = el('span', null, 'Selection')
+  const collapseButton = el('button', 'tool-btn mini', '▾')
+  collapseButton.type = 'button'
+  collapseButton.title = 'Collapse or expand the selection panel'
+  collapseButton.addEventListener('click', () => {
+    const collapsed = panel.classList.toggle('collapsed')
+    collapseButton.textContent = collapsed ? '▸' : '▾'
+  })
+  panelTitle.append(panelTitleText, collapseButton)
+  if (window.matchMedia('(max-width: 700px)').matches) {
+    panel.classList.add('collapsed')
+    collapseButton.textContent = '▸'
+  }
   const textRow = el('div', 'field-row')
   const textInput = el('input')
   textInput.type = 'text'
@@ -321,18 +336,18 @@ export const initUi = () => {
   linkLabelInput.addEventListener('change', () =>
     setLinkLabel(linkLabelInput.value)
   )
+  linkLabelRow.append(el('label', null, 'Label'), linkLabelInput)
+
+  // Its own row: the field grid has three columns, and a fourth child would
+  // wrap the checkbox under the label of the next line.
+  const arrowRow = el('div', 'field-row')
   const directedInput = el('input')
   directedInput.type = 'checkbox'
   directedInput.title = 'Draw an arrowhead towards the second box'
   directedInput.addEventListener('change', () =>
     setLinkDirected(directedInput.checked)
   )
-  linkLabelRow.append(
-    el('label', null, 'Label'),
-    linkLabelInput,
-    el('label', null, 'Arrow'),
-    directedInput
-  )
+  arrowRow.append(el('label', null, 'Arrow'), directedInput)
 
   // Align / distribute act on the selection in screen space.
   const arrangeRow = el('div', 'field-row arrange-row')
@@ -366,6 +381,7 @@ export const initUi = () => {
     sizeRow,
     linkRow,
     linkLabelRow,
+    arrowRow,
     arrangeRow,
     hint
   )
@@ -406,9 +422,11 @@ export const initUi = () => {
     const chosenLinks = links.filter(link => link.selected)
     panel.hidden = !chosenBoxes.length && !chosenLinks.length
 
-    panelTitle.textContent = `${chosenBoxes.length} box${
+    panelTitleText.textContent = `${chosenBoxes.length} box${
       chosenBoxes.length === 1 ? '' : 'es'
     }, ${chosenLinks.length} link${chosenLinks.length === 1 ? '' : 's'}`
+    // Alignment needs something to align against: only useful with 2+ boxes.
+    arrangeRow.hidden = chosenBoxes.length < 2
     if (document.activeElement !== textInput) {
       textInput.value = chosenBoxes.length === 1 ? chosenBoxes[0].text : ''
       textInput.disabled = chosenBoxes.length !== 1

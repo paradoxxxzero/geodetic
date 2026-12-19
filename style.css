@@ -196,8 +196,26 @@ canvas {
 }
 
 .panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
   font-weight: 600;
+}
+
+/* Collapsed panels keep only the title bar: on phones the sheet would
+   otherwise cover the diagram. */
+.panel.collapsed {
+  padding: 6px 12px;
+}
+
+.panel.collapsed > :not(.panel-title) {
+  display: none;
+}
+
+.panel.collapsed .panel-title {
+  margin-bottom: 0;
 }
 
 .field-row {
@@ -206,6 +224,11 @@ canvas {
   align-items: center;
   gap: 6px;
   margin: 7px 0;
+}
+
+/* The grid display above would override the UA [hidden] rule. */
+.field-row[hidden] {
+  display: none;
 }
 
 .field-row label,
