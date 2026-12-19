@@ -88,6 +88,73 @@ canvas {
   accent-color: var(--ui-accent);
 }
 
+/* Vertical orientation for the popover sliders: min at the bottom, max at
+   the top, so dragging up increases. */
+.tool-slider.vertical {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 32px;
+  height: 160px;
+}
+
+/* On narrow screens the toolbar scrolls horizontally and an inline slider
+   fights that scroll, so each slider collapses into a trigger button that
+   opens a popover with a vertical slider. The trigger is hidden on wide
+   screens (where the inline slider is shown instead). */
+.slider-trigger {
+  display: none;
+  align-items: center;
+  gap: 5px;
+}
+
+.slider-trigger-label {
+  color: var(--ui-muted);
+}
+
+.slider-trigger-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.slider-popover {
+  position: fixed;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-bg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 14%);
+  backdrop-filter: blur(8px);
+  color: var(--ui-fg);
+  touch-action: none;
+}
+
+.slider-popover[hidden] {
+  display: none;
+}
+
+.slider-popover-body {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+/* Compound selector: the base .tool-ticks height (10px) is for the inline
+   horizontal scale and must not win here. */
+.tool-ticks.vertical-ticks {
+  position: relative;
+  width: 14px;
+  height: 160px;
+}
+
+.vertical-ticks .tool-tick {
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
 .tool-value {
   min-width: 4ch;
   color: var(--ui-muted);
@@ -461,6 +528,18 @@ canvas {
 
   .toolbar > * {
     flex: 0 0 auto;
+  }
+
+  /* Swap the inline sliders for their popover triggers: an inline slider in
+     the horizontally scrolling toolbar fights the scroll for the drag. */
+  .toolbar > .tool-gauge,
+  .toolbar > .tool-value,
+  .toolbar > .tool-slider {
+    display: none;
+  }
+
+  .toolbar > .slider-trigger {
+    display: inline-flex;
   }
 
   /* Mode switching is the primary mobile control; keep it in view. */

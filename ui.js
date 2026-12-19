@@ -142,32 +142,164 @@ export const initUi = () => {
     duplicateSelected
   )
 
-  const curvatureSlider = el('input')
-  curvatureSlider.type = 'range'
-  curvatureSlider.min = '-5'
-  curvatureSlider.max = '5'
-  curvatureSlider.step = '0.01'
-  curvatureSlider.title = 'Curvature (also mouse wheel or pinch)'
-  curvatureSlider.className = 'tool-slider'
-  curvatureSlider.addEventListener('input', () =>
-    setCurvatureValue(Number(curvatureSlider.value))
-  )
-  const curvatureValue = el('span', 'tool-value', '-1.00')
+  // Slider controls. On wide screens they sit inline in the toolbar; on narrow
+  // screens the toolbar scrolls horizontally and an inline slider fights that
+  // scroll for the same horizontal drag, so each slider collapses into a
+  // trigger button that opens a popover with a vertical slider instead.
+  const popovers = []
+  const closePopovers = () => popovers.forEach(node => (node.hidden = true))
 
-  // Curvature gauge: the slider plus tick marks at the canonical H/E/S values.
-  const gauge = el('div', 'tool-gauge')
-  gauge.append(curvatureSlider)
-  const ticks = el('div', 'tool-ticks')
-  ;[
-    [-1, 'H'],
-    [0, 'E'],
-    [1, 'S'],
-  ].forEach(([value, label]) => {
-    const tick = el('span', 'tool-tick', label)
-    tick.style.left = `${((value + 5) / 10) * 100}%`
-    ticks.append(tick)
+  const positionPopover = (popover, trigger) => {
+    const rect = trigger.getBoundingClientRect()
+    popover.style.top = `${rect.bottom + 8}px`
+    const width = popover.offsetWidth || 96
+    popover.style.left = `${Math.min(
+      Math.max(8, rect.left + rect.width / 2 - width / 2),
+      window.innerWidth - width - 8
+    )}px`
+  }
+
+  const sliderControl = ({
+    label,
+    title,
+    min,
+    max,
+    step,
+    value,
+    format,
+    onInput,
+    onValueClick,
+    ticks,
+  }) => {
+    const makeSlider = vertical => {
+      const slider = el('input')
+      slider.type = 'range'
+      slider.min = min
+      slider.max = max
+      slider.step = step
+      slider.title = title
+      slider.value = value
+      slider.className = vertical ? 'tool-slider vertical' : 'tool-slider'
+      slider.addEventListener('input', () => onInput(Number(slider.value)))
+      return slider
+    }
+
+    const slider = makeSlider(false)
+    const valueEl = el('span', 'tool-value', format(value))
+    if (onValueClick) {
+      valueEl.title = onValueClick.title
+      valueEl.addEventListener('click', onValueClick.fn)
+    }
+
+    // Inline control: the bare slider, or a gauge (slider + tick scale) when
+    // the slider has canonical marks.
+    let control = slider
+    if (ticks) {
+      const gauge = el('div', 'tool-gauge')
+      gauge.append(slider)
+      const tickRow = el('div', 'tool-ticks')
+      ticks.forEach(([mark, text]) => {
+        const tick = el('span', 'tool-tick', text)
+        tick.style.left = `${((mark - Number(min)) / (Number(max) - Number(min))) * 100}%`
+        tickRow.append(tick)
+      })
+      gauge.append(tickRow)
+      control = gauge
+    }
+
+    // Mobile: a trigger button plus a popover holding the vertical slider.
+    const trigger = el('button', 'tool-btn slider-trigger')
+    trigger.type = 'button'
+    trigger.title = title
+    const triggerValue = el('span', 'slider-trigger-value', format(value))
+    trigger.append(el('span', 'slider-trigger-label', label), triggerValue)
+
+    const popover = el('div', 'slider-popover')
+    popover.hidden = true
+    const popSlider = makeSlider(true)
+    const popBody = el('div', 'slider-popover-body')
+    popBody.append(popSlider)
+    if (ticks) {
+      const tickCol = el('div', 'tool-ticks vertical-ticks')
+      ticks.forEach(([mark, text]) => {
+        const tick = el('span', 'tool-tick', text)
+        const fraction = (mark - Number(min)) / (Number(max) - Number(min))
+        tick.style.top = `${(1 - fraction) * 100}%`
+        tickCol.append(tick)
+      })
+      popBody.append(tickCol)
+    }
+    const popValue = el('span', 'tool-value', format(value))
+    if (onValueClick) {
+      popValue.title = onValueClick.title
+      popValue.addEventListener('click', onValueClick.fn)
+    }
+    popover.append(popBody, popValue)
+
+    trigger.addEventListener('click', () => {
+      const willOpen = popover.hidden
+      closePopovers()
+      popover.hidden = !willOpen
+      if (!popover.hidden) positionPopover(popover, trigger)
+    })
+    popovers.push(popover)
+
+    const sync = next => {
+      const text = format(next)
+      if (document.activeElement !== slider) slider.value = String(next)
+      if (document.activeElement !== popSlider) popSlider.value = String(next)
+      valueEl.textContent = text
+      triggerValue.textContent = text
+      popValue.textContent = text
+    }
+
+    return { control, valueEl, trigger, popover, sync }
+  }
+
+  const curvControl = sliderControl({
+    label: 'k',
+    title: 'Curvature (also mouse wheel or pinch)',
+    min: '-5',
+    max: '5',
+    step: '0.01',
+    value: curvature,
+    format: value => value.toFixed(2),
+    onInput: value => setCurvatureValue(value),
+    ticks: [
+      [-1, 'H'],
+      [0, 'E'],
+      [1, 'S'],
+    ],
   })
-  gauge.append(ticks)
+  // Grid spacing: the slider shows the effective spacing, which follows the
+  // curvature until pinned. Dragging pins it; clicking the readout un-pins.
+  const spacingControl = sliderControl({
+    label: 'Spacing',
+    title:
+      'Grid spacing in chart units — drag to pin, follows curvature until then',
+    min: '0.05',
+    max: '4',
+    step: '0.01',
+    value: getGridSpacing(),
+    format: value => value.toFixed(2),
+    onInput: value => changeGridSpacing(value),
+    onValueClick: {
+      title: 'Grid spacing — click to follow the curvature again',
+      fn: () => changeGridSpacing(getGridSpacing(), true),
+    },
+  })
+  // Stroke width in world units: the ribbons scale with zoom like the
+  // geometry they outline, so this is a size on the surface, not on screen.
+  const widthControl = sliderControl({
+    label: 'Width',
+    title: 'Stroke width in world units (links and box borders)',
+    min: '0.002',
+    max: '0.05',
+    step: '0.001',
+    value: getLineWidth(),
+    format: value => value.toFixed(3),
+    onInput: value => changeLineWidth(value),
+  })
 
   const gridButton = button('Grid', 'Toggle the grid (g)', toggleGrid)
   const surfaceButton = button(
@@ -175,37 +307,6 @@ export const initUi = () => {
     'Toggle the surface (s)',
     toggleSurface
   )
-  // Grid spacing: the slider shows the effective spacing, which follows the
-  // curvature until pinned. Dragging pins it; clicking the readout un-pins.
-  const spacingSlider = el('input')
-  spacingSlider.type = 'range'
-  spacingSlider.min = '0.05'
-  spacingSlider.max = '4'
-  spacingSlider.step = '0.01'
-  spacingSlider.title =
-    'Grid spacing in chart units — drag to pin, follows curvature until then'
-  spacingSlider.className = 'tool-slider'
-  spacingSlider.addEventListener('input', () =>
-    changeGridSpacing(Number(spacingSlider.value))
-  )
-  const spacingValue = el('span', 'tool-value', '1.00')
-  spacingValue.title = 'Grid spacing — click to follow the curvature again'
-  spacingValue.addEventListener('click', () =>
-    changeGridSpacing(getGridSpacing(), true)
-  )
-  // Stroke width in world units: the ribbons scale with zoom like the
-  // geometry they outline, so this is a size on the surface, not on screen.
-  const widthSlider = el('input')
-  widthSlider.type = 'range'
-  widthSlider.min = '0.002'
-  widthSlider.max = '0.05'
-  widthSlider.step = '0.001'
-  widthSlider.title = 'Stroke width in world units (links and box borders)'
-  widthSlider.className = 'tool-slider'
-  widthSlider.addEventListener('input', () =>
-    changeLineWidth(Number(widthSlider.value))
-  )
-  const widthValue = el('span', 'tool-value', '0.010')
 
   const fileInput = el('input')
   fileInput.type = 'file'
@@ -249,14 +350,17 @@ export const initUi = () => {
     forceButton,
     separator(),
     curvatureButton,
-    gauge,
-    curvatureValue,
+    curvControl.control,
+    curvControl.valueEl,
+    curvControl.trigger,
     separator(),
     gridButton,
-    spacingSlider,
-    spacingValue,
-    widthSlider,
-    widthValue,
+    spacingControl.control,
+    spacingControl.valueEl,
+    spacingControl.trigger,
+    widthControl.control,
+    widthControl.valueEl,
+    widthControl.trigger,
     surfaceButton,
     button('Fog', 'Toggle fog (f)', toggleFogView),
     button('Reset', 'Reset selected boxes orientation (r)', resetOrientation),
@@ -508,18 +612,9 @@ export const initUi = () => {
     tailSelect.disabled = !chosenLinks.length
     headSelect.disabled = !chosenLinks.length
 
-    if (document.activeElement !== curvatureSlider) {
-      curvatureSlider.value = String(curvature)
-    }
-    curvatureValue.textContent = curvature.toFixed(2)
-    if (document.activeElement !== spacingSlider) {
-      spacingSlider.value = String(getGridSpacing())
-    }
-    spacingValue.textContent = getGridSpacing().toFixed(2)
-    if (document.activeElement !== widthSlider) {
-      widthSlider.value = String(getLineWidth())
-    }
-    widthValue.textContent = getLineWidth().toFixed(3)
+    curvControl.sync(curvature)
+    spacingControl.sync(getGridSpacing())
+    widthControl.sync(getLineWidth())
     gridButton.classList.toggle('active', getGridEnabled())
     surfaceButton.classList.toggle('active', getSurfaceShading())
     curvatureButton.textContent = [-1, 0, 1].some(
@@ -568,7 +663,31 @@ export const initUi = () => {
     toast(`Mode: ${next}`)
   })
 
-  document.body.append(toolbar, panel, help, fileInput, touchBar)
+  document.body.append(
+    toolbar,
+    panel,
+    help,
+    fileInput,
+    touchBar,
+    curvControl.popover,
+    spacingControl.popover,
+    widthControl.popover
+  )
+  // A slider popover closes on an outside tap or Escape; its trigger toggles
+  // it. Clicks on the trigger or inside the popover are left alone.
+  document.addEventListener('click', event => {
+    if (
+      !event.target.closest?.('.slider-popover') &&
+      !event.target.closest?.('.slider-trigger')
+    ) {
+      closePopovers()
+    }
+  })
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      closePopovers()
+    }
+  })
   onSelectionChange(refresh)
   window.addEventListener('geodetic:mode', refresh)
   window.addEventListener('geodetic:force', refresh)

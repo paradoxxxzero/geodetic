@@ -114,8 +114,11 @@ parameter with a scaled step. The grid group holds a spacing slider in chart
 units: until you drag it the spacing follows the curvature (the spherical chart
 is a unit disk, the hyperbolic one is wide), and clicking the readout hands it
 back. A stroke-width slider sets the world-space width of every link and box
-border, so the lines scale with zoom like the geometry they outline. The `?`
-button lists shortcuts. When something is
+border, so the lines scale with zoom like the geometry they outline. On narrow
+screens the toolbar becomes a single horizontally scrolling row and each slider
+collapses into a compact trigger that opens a popover with a vertical slider —
+an inline slider there would fight the scroll for the same horizontal drag. The
+`?` button lists shortcuts. When something is
 selected, an inspector panel appears on the right with the box text, colour,
 font size and shape, plus a link colour (applied to selected links, or to all
 links when none is selected). Each link end has its own arrowhead dropdown —
