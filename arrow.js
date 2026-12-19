@@ -9,7 +9,7 @@
 // intersecting a ray with the box's projected quadrilateral, which is what
 // keeps the arrowhead from being painted over by the box it points at.
 import { BufferGeometry, BufferAttribute } from 'three'
-import { cross, dot, surfaceNormal } from './math'
+import { cross, dot, surfaceNormal, curve } from './math'
 
 export const ARROW_STYLES = [
   { value: 'none', label: 'None' },
@@ -135,6 +135,26 @@ const pointInConvex = (quad, px, py) => {
   return true
 }
 
+// The box border is a geodesic quadrilateral: its edges are arcs, not the
+// straight chords between corners, and they bow either way depending on where
+// the box sits. Testing containment against the corner quad alone therefore
+// misreports the exit in one direction or the other (the head floats off the
+// border, or sinks into it). Sample the four geodesic edges instead so the
+// polygon hugs the real border.
+const EDGE_SEGMENTS = 8
+const boundaryPolygon = box => {
+  const pts = box.points
+  const poly = []
+  for (let e = 0; e < pts.length; e++) {
+    const edge = curve(pts[e], pts[(e + 1) % pts.length], 1 / EDGE_SEGMENTS)
+    // The last sample is the next edge's first corner; drop the duplicate.
+    for (let i = 0; i < edge.length - 1; i++) {
+      poly.push(edge[i])
+    }
+  }
+  return poly
+}
+
 // Where an arrowhead at `box`'s end of `geodesic` should sit. `fromStart`
 // picks the boxes[0] end (tail); otherwise the boxes[1] end (head). Returns
 // the tip, the pointing direction (into the box) and the in-surface
@@ -169,7 +189,7 @@ export const arrowPlacement = (geodesic, box, fromStart, gap) => {
     dot(sub(point, center), u),
     dot(sub(point, center), v),
   ]
-  const quad = pts.map(project)
+  const quad = boundaryPolygon(box).map(project)
 
   const lastIndex = geodesic.length - 1
   const endIndex = fromStart ? 0 : lastIndex
