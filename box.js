@@ -14,7 +14,12 @@ import {
 import { createRibbonGeometry, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { curve, curveCount, surfacePoint } from './math'
-import { boxShape, shapeTessellation, outlinePoints } from './shapes'
+import {
+  boxShape,
+  shapeTessellation,
+  circleFaceUVs,
+  outlinePoints,
+} from './shapes'
 import { makeTextTexture, scene, renderer } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
@@ -72,12 +77,14 @@ export const createBox = box => {
   const rectangular = box.shape === 'box'
   const isPoint = box.shape === 'point'
   let canvas = null
+  let textureAspect = 1
   if (isPoint) {
     box.width = POINT_SIZE
     box.height = POINT_SIZE
   } else {
     const texture = makeTextTexture(box.text, box.fontSize)
     canvas = texture.canvas
+    textureAspect = texture.width / texture.height
     // The texture is supersampled; divide the pixel size back down so the box
     // keeps its world dimensions.
     const boxRatio = 0.001 / texture.scale
@@ -85,8 +92,15 @@ export const createBox = box => {
     box.height = texture.height * boxRatio
   }
   // The local tessellation (outline, fans, triangles, UVs) is shared per shape;
-  // only the surface positions below are per-box.
-  const { outline, fans, tris, uvs: faceUVs } = shapeTessellation(box.shape)
+  // only the surface positions below are per-box. A circle is drawn with a
+  // uniform radius, so its label needs an aspect-correct rectangle instead of
+  // the shared square (see circleFaceUVs).
+  const tess = shapeTessellation(box.shape)
+  const { outline, fans, tris } = tess
+  const faceUVs =
+    box.shape === 'circle' && canvas
+      ? circleFaceUVs(outline, textureAspect)
+      : tess.uvs
   box.points = outlinePoints(
     box.shape,
     box.center,
