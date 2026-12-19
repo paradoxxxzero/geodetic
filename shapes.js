@@ -292,8 +292,10 @@ export const polarTessellation = (outline, border, target) => {
   return { verts, tris }
 }
 
-// Ray-casting point-in-polygon test.
-const pointInPolygon = ([x, y], outline) => {
+// Ray-casting point-in-polygon test. Works for any simple polygon, convex or
+// concave (the folder/tab notches included); arrow.js reuses it to test the
+// link geodesic against a box's rendered border loop.
+export const pointInPolygon = ([x, y], outline) => {
   let inside = false
   const n = outline.length
   for (let i = 0, j = n - 1; i < n; j = i++) {

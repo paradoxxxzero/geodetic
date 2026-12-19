@@ -9,6 +9,7 @@
 // intersecting a ray with the box's projected quadrilateral, which is what
 // keeps the arrowhead from being painted over by the box it points at.
 import { cross, dot, surfaceNormal, curve } from './math'
+import { pointInPolygon } from './shapes'
 
 export const ARROW_STYLES = [
   { value: 'none', label: 'None' },
@@ -110,40 +111,20 @@ const norm = v => {
   return [v[0] / len, v[1] / len, v[2] / len]
 }
 
-// Point in a convex polygon: every edge cross-product shares one sign.
-const pointInConvex = (quad, px, py) => {
-  let positive = false
-  let negative = false
-  for (let i = 0; i < quad.length; i++) {
-    const [ax, ay] = quad[i]
-    const [bx, by] = quad[(i + 1) % quad.length]
-    const c = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
-    if (c > 1e-12) {
-      positive = true
-    } else if (c < -1e-12) {
-      negative = true
-    }
-    if (positive && negative) {
-      return false
-    }
-  }
-  return true
-}
-
-// The box border is a geodesic quadrilateral: its edges are arcs, not the
-// straight chords between corners, and they bow either way depending on where
-// the box sits. Testing containment against the corner quad alone therefore
-// misreports the exit in one direction or the other (the head floats off the
-// border, or sinks into it). Sample the four geodesic edges instead so the
-// polygon hugs the real border.
+// The polygon an arrowhead's exit is tested against: the box's rendered border
+// loop. Non-rect shapes draw their border as the subdivided outline
+// (box.borderPoints, written by updateBox), and that exact loop is the
+// silhouette the head must clear — testing the coarse corner points instead
+// leaves the head short of (or sunk into) the drawn edge on dense outlines
+// (ellipse) and low-vertex ones (hexagon, folder). Rect boxes carry no
+// borderPoints; their border is the geodesic quadrilateral between the four
+// corners, so resample those edges here to hug the real arcs.
 const EDGE_SEGMENTS = 8
 const boundaryPolygon = box => {
-  const pts = box.points
-  // Dense shape outlines (ellipse, circle, …) already hug the border; only
-  // the four-corner box needs its edges resampled as geodesics.
-  if (pts.length > 12) {
-    return pts
+  if (box.borderPoints) {
+    return box.borderPoints
   }
+  const pts = box.points
   const poly = []
   for (let e = 0; e < pts.length; e++) {
     const edge = curve(pts[e], pts[(e + 1) % pts.length], 1 / EDGE_SEGMENTS)
@@ -197,7 +178,7 @@ export const arrowPlacement = (geodesic, box, fromStart, gap) => {
 
   const inside = index => {
     const [px, py] = project(geodesic[index])
-    return pointInConvex(quad, px, py)
+    return pointInPolygon([px, py], quad)
   }
 
   // Arc length from the box end to a geodesic index.
@@ -253,7 +234,7 @@ export const arrowPlacement = (geodesic, box, fromStart, gap) => {
   for (let iter = 0; iter < 16; iter++) {
     const mid = (lo + hi) / 2
     const [px, py] = project(pointAtArc(mid))
-    if (pointInConvex(quad, px, py)) {
+    if (pointInPolygon([px, py], quad)) {
       lo = mid
     } else {
       hi = mid
