@@ -26,7 +26,9 @@ import {
   copySelected,
   pasteClipboard,
   scaleSelected,
+  surfaceAtScreen,
 } from './actions'
+import { updateBox } from './box'
 import { boxes, links } from './objects'
 import { curvature, curvatureRotate, surfacePoint } from './math'
 import {
@@ -58,6 +60,14 @@ export const interactions = () => {
         curvatureRotate(center, d)
       }
     })
+  }
+
+  const projectToScreen = p => {
+    const v = new Vector3(...p).project(camera)
+    return [
+      ((v.x + 1) / 2) * window.innerWidth,
+      ((1 - v.y) / 2) * window.innerHeight,
+    ]
   }
 
   const select = (x, y, shiftKey, ctrlKey, noUnselect) => {
@@ -99,6 +109,11 @@ export const interactions = () => {
   // Wheel and pinch drive curvature, so reserve them from OrbitControls.
   controls.enableZoom = false
   let dragRecorded = false
+  // Box drags work in screen space: the grabbed corners are re-unprojected
+  // onto the surface on every move, so the box stays under the mouse at
+  // every curvature (a chart-space delta would drift when k changes the
+  // chart-to-screen scale).
+  let dragState = null
   let gestureScale = 1
   // Continuous gestures (wheel/pinch) fire many events per second. Coalesce
   // them into one curvature update per animation frame so the scene rebuild
@@ -235,15 +250,13 @@ export const interactions = () => {
     render()
   }
 
-  // The draggable runs with inertia, so its 'end' fires only after the slide
-  // settles; complete link drags and marquee selections on the raw pointer
-  // release instead. Inertia keeps emitting move events after release — for
-  // marquee/link gestures those must not rotate boxes, so suppress them once
-  // the pointer is up.
+  // Complete link drags and marquee selections on the raw pointer release;
+  // suppressInertia guards against stray move events arriving after release.
   let pointerIsDown = false
   let suppressInertia = false
   const onLinkPointerUp = event => {
     pointerIsDown = false
+    dragState = null
     if (linkSource) {
       finishLinkDrag(event.clientX, event.clientY)
       return
@@ -254,6 +267,82 @@ export const interactions = () => {
   }
   window.addEventListener('pointerup', onLinkPointerUp)
   window.addEventListener('pointercancel', onLinkPointerUp)
+
+  // Panning: middle or right drag, or Space+drag, slides the camera in the
+  // view plane (left drag is marquee selection). Nav mode (c) keeps the full
+  // OrbitControls for orbit/zoom/pan.
+  let spaceDown = false
+  let panState = null
+  const onSpaceKey = down => event => {
+    if (event.code !== 'Space') {
+      return
+    }
+    if (
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLTextAreaElement
+    ) {
+      return
+    }
+    spaceDown = down
+    if (down) {
+      event.preventDefault()
+    }
+  }
+  window.addEventListener('keydown', onSpaceKey(true))
+  window.addEventListener('keyup', onSpaceKey(false))
+  renderer.domElement.addEventListener('contextmenu', event =>
+    event.preventDefault()
+  )
+  renderer.domElement.addEventListener(
+    'pointerdown',
+    event => {
+      if (controls.enabled) {
+        return
+      }
+      if (event.button !== 1 && event.button !== 2 && !spaceDown) {
+        return
+      }
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      panState = {
+        x: event.clientX,
+        y: event.clientY,
+        pos: camera.position.clone(),
+        target: controls.target.clone(),
+      }
+      renderer.domElement.style.cursor = 'grabbing'
+    },
+    true
+  )
+  window.addEventListener('pointermove', event => {
+    if (!panState) {
+      return
+    }
+    const dx = event.clientX - panState.x
+    const dy = event.clientY - panState.y
+    const dist = panState.pos.distanceTo(panState.target)
+    const wpp =
+      (2 * dist * Math.tan((camera.fov / 2) * (Math.PI / 180))) /
+      window.innerHeight /
+      camera.zoom
+    const right = new Vector3().setFromMatrixColumn(camera.matrix, 0)
+    const up = new Vector3().setFromMatrixColumn(camera.matrix, 1)
+    const delta = new Vector3()
+      .addScaledVector(right, -dx * wpp)
+      .addScaledVector(up, dy * wpp)
+    camera.position.copy(panState.pos).add(delta)
+    controls.target.copy(panState.target).add(delta)
+    render()
+  })
+  const endPan = () => {
+    if (!panState) {
+      return
+    }
+    panState = null
+    renderer.domElement.style.cursor = ''
+  }
+  window.addEventListener('pointerup', endPan)
+  window.addEventListener('pointercancel', endPan)
 
   // Hover highlight + cursor feedback.
   let hovered = null
@@ -323,7 +412,9 @@ export const interactions = () => {
 
   interact('#c3d')
     .draggable({
-      inertia: true,
+      // No inertia: the slide kept interactjs busy after release (and used to
+      // rotate boxes post-gesture); drags are screen-exact now.
+      inertia: false,
       listeners: {
         start: e => {
           if (controls.enabled) {
@@ -355,6 +446,14 @@ export const interactions = () => {
           }
           dragRecorded = false
           select(e.x0, e.y0, e.shiftKey, e.ctrlKey, true)
+          const dragged = boxes.filter(box => box.selected)
+          dragState = {
+            boxes: dragged,
+            corners: dragged.map(box => box.points.map(projectToScreen)),
+            centers: dragged.map(box => projectToScreen(box.center)),
+            last: [e.x0, e.y0],
+            total: [0, 0],
+          }
           render()
         },
         move: e => {
@@ -376,13 +475,35 @@ export const interactions = () => {
             updateMarquee(x, y)
             return
           }
+          if (!dragState) {
+            return
+          }
           if (!dragRecorded) {
             record()
             dragRecorded = true
           }
           const r = e.ctrlKey ? 0.5 : e.altKey ? 0.25 : 1
-          const s = Math.min(window.innerWidth, window.innerHeight) * 0.9 * r
-          rotate([-e.dx / s, -e.dy / s])
+          const dx = (e.dx ?? x - dragState.last[0]) * r
+          const dy = (e.dy ?? y - dragState.last[1]) * r
+          dragState.last = [x, y]
+          dragState.total[0] += dx
+          dragState.total[1] += dy
+          const [tx, ty] = dragState.total
+          dragState.boxes.forEach((box, i) => {
+            const corners = dragState.corners[i].map(([cx, cy]) =>
+              surfaceAtScreen(cx + tx, cy + ty)
+            )
+            const center = surfaceAtScreen(
+              dragState.centers[i][0] + tx,
+              dragState.centers[i][1] + ty
+            )
+            if (!center || corners.some(point => !point)) {
+              return
+            }
+            box.points = corners
+            box.center = [center.x, center.y, center.z]
+            updateBox(box)
+          })
           render()
         },
       },

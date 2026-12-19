@@ -318,6 +318,7 @@ export const initUi = () => {
   help.innerHTML = `
     <div class="panel-title">Shortcuts</div>
     <p><b>Drag</b> move &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
+    <p><b>Middle / right drag</b> or <b>Space+drag</b> pan &nbsp; <b>c</b> nav</p>
     <p><b>Drag empty space</b> marquee-select &nbsp; <b>Shift</b> add</p>
     <p><b>Shift+drag</b> from a box to link it</p>
     <p><b>Click</b> select &nbsp; <b>Shift</b> add &nbsp; <b>Ctrl</b> toggle</p>

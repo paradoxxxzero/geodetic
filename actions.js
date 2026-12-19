@@ -283,7 +283,7 @@ const screenOf = box => {
   ]
 }
 
-const surfaceAtScreen = (x, y) => {
+export const surfaceAtScreen = (x, y) => {
   const hit = (sx, sy) => {
     const p = new Vector2(
       (2 * sx) / window.innerWidth - 1,
