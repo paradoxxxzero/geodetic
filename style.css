@@ -1,5 +1,7 @@
 :root {
+  color-scheme: light;
   --ui-bg: rgb(255 255 255 / 92%);
+  --ui-solid: #ffffff;
   --ui-fg: #1b2130;
   --ui-muted: #6b7486;
   --ui-border: #d3d9e4;
@@ -7,7 +9,9 @@
 }
 
 html[data-ui-theme='dark'] {
+  color-scheme: dark;
   --ui-bg: rgb(20 25 35 / 94%);
+  --ui-solid: #141923;
   --ui-fg: #e8edf7;
   --ui-muted: #9aa6bb;
   --ui-border: #3a4456;
@@ -88,6 +92,14 @@ canvas {
 .toolbar select.tool-select:hover {
   border-color: var(--ui-accent);
   color: var(--ui-accent);
+}
+
+/* The dropdown list is native UI: without explicit colours the options keep
+   the page default white while dark mode gives the select light text, i.e.
+   white on white. --ui-solid is the opaque twin of the translucent --ui-bg. */
+select.tool-select option {
+  background: var(--ui-solid);
+  color: var(--ui-fg);
 }
 
 .tool-sep {
