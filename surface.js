@@ -182,11 +182,17 @@ const makeMaterial = () => {
 // chart-sampled backdrop would be a half sphere and orbiting the camera would
 // expose the missing lower half. There the whole quadric is instead sampled as
 // a surface of revolution, which covers both sheets.
-export const createSurface = () => {
-  const res = 100
-  const positions = new Float32Array(3 * res * res)
-  const index = []
+// Backdrop mesh resolution. The fragment shader snaps each fragment to the
+// exact quadric, so this only sets how much of the surface is rasterised; the
+// topology is identical for every curvature, which lets updateSurface() rewrite
+// the positions in place instead of rebuilding the mesh on each k change.
+const SURFACE_RES = 100
 
+// Fill a position buffer with the quadric sampled over the chart domain (or the
+// whole surface of revolution for k > 0). Shared by createSurface() and
+// updateSurface() so the two can never drift apart.
+const fillSurfacePositions = positions => {
+  const res = SURFACE_RES
   if (curvature > 0) {
     // Surface of revolution: x/y radius 1/√k, z radius 1, so every vertex
     // satisfies k(x²+y²)+z²=1. Latitude i, longitude j; the last longitude
@@ -200,10 +206,6 @@ export const createSurface = () => {
         positions[at] = r * Math.sin(theta) * Math.cos(phi)
         positions[at + 1] = r * Math.sin(theta) * Math.sin(phi)
         positions[at + 2] = Math.cos(theta)
-        if (i > 0 && j < res - 1) {
-          index.push((i - 1) * res + j, i * res + j, (i - 1) * res + j + 1)
-          index.push(i * res + j, i * res + j + 1, (i - 1) * res + j + 1)
-        }
       }
     }
   } else {
@@ -217,10 +219,25 @@ export const createSurface = () => {
         positions[at] = x
         positions[at + 1] = y
         positions[at + 2] = z
-        if (i > 0 && j < res - 1) {
-          index.push((i - 1) * res + j, i * res + j, (i - 1) * res + j + 1)
-          index.push(i * res + j, i * res + j + 1, (i - 1) * res + j + 1)
-        }
+      }
+    }
+  }
+}
+
+export const createSurface = () => {
+  const res = SURFACE_RES
+  const positions = new Float32Array(3 * res * res)
+  fillSurfacePositions(positions)
+
+  // Quads between consecutive latitudes/longitudes. i > 0 skips the degenerate
+  // pole row; the longitude seam closes on its own because the last column
+  // (phi = 2π) coincides with the first (phi = 0).
+  const index = []
+  for (let i = 0; i < res; i++) {
+    for (let j = 0; j < res - 1; j++) {
+      if (i > 0) {
+        index.push((i - 1) * res + j, i * res + j, (i - 1) * res + j + 1)
+        index.push(i * res + j, i * res + j + 1, (i - 1) * res + j + 1)
       }
     }
   }
@@ -236,6 +253,20 @@ export const createSurface = () => {
   surface.renderOrder = -1
   applySurfaceState()
   return surface
+}
+
+// Re-sample the backdrop for the current curvature without reallocating: the
+// topology never changes, only the vertex positions and the curvature-driven
+// uniforms. Called on every curvature step, so it must stay allocation-free.
+export const updateSurface = () => {
+  if (!surface) {
+    return
+  }
+  const positions = surface.geometry.attributes.position.array
+  fillSurfacePositions(positions)
+  surface.geometry.attributes.position.needsUpdate = true
+  surface.geometry.computeBoundingSphere()
+  applySurfaceState()
 }
 
 // Push the backdrop state into the material. Called on creation and whenever a

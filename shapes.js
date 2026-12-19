@@ -111,11 +111,18 @@ export const shapeOutline = shape => {
 
 // Surface points of the shape loop, mirroring getPoints(): the spherical view
 // mirrors x/y, and each local point goes through xy() + curvatureTranslate so
-// the outline hugs the quadric.
-export const outlinePoints = (shape, center, width, height) => {
+// the outline hugs the quadric. `outline` may be a precomputed loop (see
+// shapeTessellation) so boxes sharing a shape do not rebuild it.
+export const outlinePoints = (
+  shape,
+  center,
+  width,
+  height,
+  outline = shapeOutline(shape)
+) => {
   const flip = curvature > 0 ? -1 : 1
   const radius = shape === 'circle' ? Math.max(width, height) / 2 : 0
-  return shapeOutline(shape).map(([x, y]) => {
+  return outline.map(([x, y]) => {
     const rx = radius || width / 2
     const ry = radius || height / 2
     return curvatureTranslate(xy([flip * x * rx, flip * y * ry]), center)
@@ -213,4 +220,24 @@ export const shapeUVs = outline => {
   const spanX = maxX - minX || 1
   const spanY = maxY - minY || 1
   return outline.flatMap(([x, y]) => [(x - minX) / spanX, (y - minY) / spanY])
+}
+
+// The local-space tessellation — outline, corner fans, ear-clipped triangles
+// and UVs — is a pure function of the shape name, so every box with the same
+// shape can share one copy. earClip() is O(n²); without this cache a large
+// diagram re-triangulates its shapes once per box on every rebuild.
+const tessellationCache = new Map()
+export const shapeTessellation = shape => {
+  let cached = tessellationCache.get(shape)
+  if (!cached) {
+    const outline = shapeOutline(shape)
+    cached = {
+      outline,
+      fans: cornerFans(outline),
+      tris: earClip(outline),
+      uvs: shapeUVs(outline),
+    }
+    tessellationCache.set(shape, cached)
+  }
+  return cached
 }

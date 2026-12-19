@@ -14,14 +14,7 @@ import {
 import { createRibbonGeometry, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { curve, curveCount, surfacePoint } from './math'
-import {
-  boxShape,
-  shapeOutline,
-  outlinePoints,
-  cornerFans,
-  earClip,
-  shapeUVs,
-} from './shapes'
+import { boxShape, shapeTessellation, outlinePoints } from './shapes'
 import { makeTextTexture, scene, renderer } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
@@ -34,6 +27,23 @@ const FIRST_LAYER = 10
 const BOX_CORNERS = [0, EDGE - 1, 2 * (EDGE - 1), 3 * (EDGE - 1)]
 // The point shape is a dot, not a label: a fixed small size, no text texture.
 const POINT_SIZE = 0.06
+
+// Rectangular faces keep the geodesic EDGE x EDGE grid, so the triangle
+// topology is the same for every box; build it once and share it.
+const buildRectangularIndex = () => {
+  const index = []
+  for (let i = 1; i < EDGE; i++) {
+    for (let j = 1; j < EDGE; j++) {
+      const a = (i - 1) * EDGE + j - 1
+      const b = i * EDGE + j - 1
+      const c = (i - 1) * EDGE + j
+      const d = i * EDGE + j
+      index.push(a, b, c, c, b, d)
+    }
+  }
+  return index
+}
+const RECTANGULAR_INDEX = buildRectangularIndex()
 
 // Paint order: unselected boxes keep their creation order, then every selected
 // face rises above all unselected boxes, and selected borders sit on top.
@@ -74,9 +84,17 @@ export const createBox = box => {
     box.width = texture.width * boxRatio
     box.height = texture.height * boxRatio
   }
-  const outline = shapeOutline(box.shape)
-  box.points = outlinePoints(box.shape, box.center, box.width, box.height)
-  box.fans = rectangular ? BOX_CORNERS : cornerFans(outline)
+  // The local tessellation (outline, fans, triangles, UVs) is shared per shape;
+  // only the surface positions below are per-box.
+  const { outline, fans, tris, uvs: faceUVs } = shapeTessellation(box.shape)
+  box.points = outlinePoints(
+    box.shape,
+    box.center,
+    box.width,
+    box.height,
+    outline
+  )
+  box.fans = rectangular ? BOX_CORNERS : fans
 
   // Rectangular boxes keep the geodesic EDGE x EDGE grid (each edge and each
   // cross-section sampled, so the face follows the quadric); every other shape
@@ -96,24 +114,15 @@ export const createBox = box => {
     new BufferAttribute(uvs, 2).setUsage(StreamDrawUsage)
   )
 
-  const index = []
   if (rectangular) {
-    for (let i = 1; i < EDGE; i++) {
-      for (let j = 1; j < EDGE; j++) {
-        const a = (i - 1) * EDGE + j - 1
-        const b = i * EDGE + j - 1
-        const c = (i - 1) * EDGE + j
-        const d = i * EDGE + j
-        index.push(a, b, c, c, b, d)
-      }
-    }
+    geometry.setIndex(RECTANGULAR_INDEX)
+    geometry.setDrawRange(0, RECTANGULAR_INDEX.length)
   } else {
-    index.push(...earClip(outline))
-    uvs.set(shapeUVs(outline))
+    geometry.setIndex(tris)
+    geometry.setDrawRange(0, tris.length)
+    uvs.set(faceUVs)
     geometry.attributes.uv.needsUpdate = true
   }
-  geometry.setIndex(index)
-  geometry.setDrawRange(0, index.length)
 
   // The border is a closed ribbon loop of the outline; fans at the sharp
   // corners keep the joins round at any width.

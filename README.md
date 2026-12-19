@@ -158,7 +158,9 @@ or for Graphviz load directly.
 - `surface.js` — the backdrop: shaded quadric sheet and coordinate grid in one shader
 - `box.js`, `link.js` — geodesic geometry, updated in place each render
 - `shapes.js` — Graphviz-style box outlines mapped onto the quadric, ear-clipped
-  faces and the DOT shape mapping
+  faces and the DOT shape mapping. The local tessellation (outline, corner
+  fans, triangles, UVs) is cached per shape name, so boxes that share a shape
+  share one triangulation instead of re-running the O(n²) ear clip per box
 - `arrow.js` — the six arrowhead styles and the placement maths that walks the
   link geodesic out of the target box (projected onto the box's own plane) so
   each head sits just outside the border it points at
@@ -169,7 +171,11 @@ or for Graphviz load directly.
   world units (a toolbar slider), so strokes scale with zoom like the geometry
   they outline
 - `objects.js` — the five demo boxes and three links
-- `render.js`, `main.js` — Three.js setup, scene lifecycle, resize handling
+- `render.js`, `main.js` — Three.js setup, scene lifecycle, resize handling.
+  Changing curvature re-embeds the diagram in place (centres converted through
+  the old chart, positions rewritten, backdrop re-sampled) rather than tearing
+  the scene down, so a wheel/pinch step never re-rasterises text or reallocates
+  geometry
 - `interact.js` — pointer, touch and keyboard interaction
 - `ui.js`, `actions.js` — floating toolbar/inspector and the commands they call
 - `force.js` — the on-surface force-directed layout: geodesic repulsion, link

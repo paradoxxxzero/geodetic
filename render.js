@@ -15,8 +15,9 @@ import { createBox, updateBox, updateLayers } from './box'
 import { createLink, updateLink } from './link'
 import { boxes, links } from './objects'
 import './style.css'
-import { createSurface, surface } from './surface'
+import { createSurface, updateSurface, surface } from './surface'
 import { xy, chartOf } from './math'
+import { outlinePoints } from './shapes'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme } from './theme'
 
@@ -80,7 +81,10 @@ export const onThemeChange = listener => {
   themeListener = listener
 }
 
-export const applyCanvasTheme = () => {
+// Push the canvas palette into the scene background, clear colour, fog and the
+// backdrop uniforms. No label rebuild: that is the theme listener's job, and
+// scene rebuilds (set/reset) must not re-rasterise text they just created.
+export const applyCanvasColors = () => {
   const colors = canvasColors[canvasTheme]
   scene.background = new Color(colors.background)
   renderer.setClearColor(new Color(colors.background), 1)
@@ -91,6 +95,10 @@ export const applyCanvasTheme = () => {
     surface.material.uniforms.uSurfaceColor.value.setHex(colors.surface)
     surface.material.uniforms.uGridColor.value.setHex(colors.grid)
   }
+}
+
+export const applyCanvasTheme = () => {
+  applyCanvasColors()
   themeListener?.()
 }
 
@@ -202,7 +210,9 @@ export const set = () => {
     createLink(link)
     scene.add(link.line)
   })
-  applyCanvasTheme()
+  // Colours only: createLink() just rasterised the labels with the current
+  // theme, so rebuilding them here would double the text work.
+  applyCanvasColors()
   updateLayers()
 }
 
@@ -238,24 +248,25 @@ export const clearScene = () => {
   links.length = 0
 }
 
+// Re-embed the diagram at the new curvature WITHOUT rebuilding it. Curvature
+// only moves points on the quadric — it never changes a box's text, size,
+// shape or topology — so tearing the scene down (and re-rasterising every text
+// texture) per wheel/pinch step was pure waste. Instead we keep every mesh,
+// material and texture, rewrite the source positions, and let the caller's
+// render() refill the geometry in one pass.
+//
+// chartOf/xy are inverses, so converting each centre through the old curvature
+// and back returns every box to exactly the same chart place instead of
+// drifting. The geometry refill (updateBox/updateLink) is deliberately left to
+// the render() that follows, so the buffers are written exactly once.
 export const reset = oldCurvature => {
-  const previousBoxes = [...boxes]
-  const previousLinks = [...links]
-  const converted = previousBoxes.map(box =>
-    xy(chartOf(box.center, oldCurvature))
-  )
-
-  clearScene()
-  previousBoxes.forEach((box, i) => {
-    // chartOf/xy are inverses, so switching curvature there and back returns
-    // every box to exactly the same place instead of drifting.
-    box.center = converted[i]
-    boxes.push(box)
+  boxes.forEach(box => {
+    box.center = xy(chartOf(box.center, oldCurvature))
+    box.points = outlinePoints(box.shape, box.center, box.width, box.height)
   })
-  previousLinks.forEach(link => links.push(link))
-  // createSurface() re-applies the backdrop state (shading / grid / spacing),
-  // which lives in surface.js and survives the rebuild, so visibility is kept.
-  set()
+  // The backdrop samples the quadric, so its mesh follows the curvature too;
+  // updateSurface() rewrites the positions in place (no reallocation).
+  updateSurface()
 }
 
 // Interaction modes. Only 'nav' hands the pointer to OrbitControls; the other
