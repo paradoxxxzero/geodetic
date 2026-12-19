@@ -95,11 +95,8 @@ export class OrbitControls {
     this.enableZoom = true
     this.minDistance = 0
     this.maxDistance = 100
-    this.minPolarAngle = 0
-    this.maxPolarAngle = Math.PI
     this.target = v3(0, 0, 0)
     this.rotateSpeed = 1
-    this.zoomSpeed = 1
     this._sphericalDelta = { theta: 0, phi: 0 }
     this._scale = 1
     this._changeListeners = []

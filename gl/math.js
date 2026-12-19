@@ -21,25 +21,6 @@ export const v3normalize = a => {
   const len = v3length(a)
   return len > 1e-12 ? v3scale(a, 1 / len) : [0, 0, 0]
 }
-export const v3lerp = (a, b, t) => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-  a[2] + (b[2] - a[2]) * t,
-]
-
-// Transform a point (w = 1) or a direction (w = 0) by a column-major mat4.
-export const v3transform = (m, a, w = 1) => {
-  const [x, y, z] = a
-  const out = [0, 0, 0, 0]
-  for (let i = 0; i < 3; i++) {
-    out[i] = m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i] * w
-  }
-  return out.slice(0, 3)
-}
-
-export const m4identity = () =>
-  new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-
 // Right-handed perspective projection (same convention as OpenGL/Three.js).
 // `zoom` scales the frustum like Three.js PerspectiveCamera.zoom.
 export const m4perspective = (fovY, aspect, near, far, zoom = 1) => {
@@ -222,27 +203,4 @@ export const raySphere = (origin, direction, center, radius) => {
     return t0
   }
   return t1 > 0 ? t1 : -1
-}
-
-// Axis-aligned bounds over a list of points (replaces Three.js Box3 for
-// fitView): { min, max, center, radius }.
-export const boundsOf = points => {
-  const min = [Infinity, Infinity, Infinity]
-  const max = [-Infinity, -Infinity, -Infinity]
-  points.forEach(p => {
-    for (let i = 0; i < 3; i++) {
-      if (p[i] < min[i]) min[i] = p[i]
-      if (p[i] > max[i]) max[i] = p[i]
-    }
-  })
-  const center = [
-    (min[0] + max[0]) / 2,
-    (min[1] + max[1]) / 2,
-    (min[2] + max[2]) / 2,
-  ]
-  let radius = 0
-  points.forEach(p => {
-    radius = Math.max(radius, v3distance(p, center))
-  })
-  return { min, max, center, radius }
 }

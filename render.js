@@ -23,7 +23,7 @@ import {
   surface,
   applySurfaceColors,
 } from './surface'
-import { xy, chartOf } from './math'
+import { xy, chartOf, curvatureSpin } from './math'
 import { outlinePoints } from './shapes'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme, canvasStyle } from './theme'
@@ -274,6 +274,12 @@ export const reset = oldCurvature => {
   boxes.forEach(box => {
     box.center = xy(chartOf(box.center, oldCurvature))
     box.points = outlinePoints(box.shape, box.center, box.width, box.height)
+    // outlinePoints rebuilds the outline axis-aligned, so re-apply the rotation
+    // box.spin carries: rect boxes read it from these points, other shapes from
+    // box.spin in updateBox (keeping the points in step avoids a stale outline).
+    if (box.spin) {
+      box.points = box.points.map(p => curvatureSpin(p, box.center, box.spin))
+    }
     // Positive curvature compresses the disk, so rescale the outline to keep
     // boxes reading at a consistent apparent size.
     applyCurvatureScale(box)

@@ -151,63 +151,6 @@ export const cornerFans = outline => {
   return fans
 }
 
-// Ear-clipping triangulation of the local loop; returns triangle vertex
-// indices into the outline. Handles the concave shapes (folder, tab).
-export const earClip = outline => {
-  const n = outline.length
-  let area = 0
-  for (let i = 0; i < n; i++) {
-    const [x1, y1] = outline[i]
-    const [x2, y2] = outline[(i + 1) % n]
-    area += x1 * y2 - x2 * y1
-  }
-  const sign = area < 0 ? -1 : 1
-  const cross = (o, a, b) =>
-    sign * ((a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]))
-  const remaining = outline.map((_, i) => i)
-  const tris = []
-  let guard = n * n
-  while (remaining.length > 3 && guard-- > 0) {
-    let clipped = false
-    for (let i = 0; i < remaining.length; i++) {
-      const prev = remaining[(i - 1 + remaining.length) % remaining.length]
-      const cur = remaining[i]
-      const next = remaining[(i + 1) % remaining.length]
-      const a = outline[prev]
-      const b = outline[cur]
-      const c = outline[next]
-      if (cross(a, b, c) <= 0) {
-        continue
-      }
-      let inside = false
-      for (const j of remaining) {
-        if (j === prev || j === cur || j === next) {
-          continue
-        }
-        const p = outline[j]
-        if (cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0) {
-          inside = true
-          break
-        }
-      }
-      if (inside) {
-        continue
-      }
-      tris.push(prev, cur, next)
-      remaining.splice(i, 1)
-      clipped = true
-      break
-    }
-    if (!clipped) {
-      break
-    }
-  }
-  if (remaining.length === 3) {
-    tris.push(remaining[0], remaining[1], remaining[2])
-  }
-  return tris
-}
-
 // Subdivide the outline loop by recursively halving each edge until it is no
 // longer than `target` (local units). The polar face tessellation (see
 // polarTessellation) uses this loop as its outermost ring, and the border
@@ -374,22 +317,20 @@ export const circleFaceUVs = (outline, aspect) => {
   return outline.flatMap(([x, y]) => [(x + a) / (2 * a), (y + b) / (2 * b)])
 }
 
-// The local-space tessellation — outline, corner fans, ear-clipped triangles
-// and UVs — is a pure function of the shape name, so every box with the same
-// shape can share one copy. earClip() is O(n²); without this cache a large
-// diagram re-triangulates its shapes once per box on every rebuild.
+// The local-space tessellation — outline, corner fans and the inscribed label
+// square — is a pure function of the shape name, so every box with the same
+// shape can share one copy. inscribedSquare() binary-searches the largest
+// fitting square per row; without this cache a large diagram re-computes it
+// once per box on every rebuild.
 const tessellationCache = new Map()
 export const shapeTessellation = shape => {
   let cached = tessellationCache.get(shape)
   if (!cached) {
     const outline = shapeOutline(shape)
-    const square = inscribedSquare(outline)
     cached = {
       outline,
       fans: cornerFans(outline),
-      tris: earClip(outline),
-      square,
-      uvs: shapeUVs(outline, square),
+      square: inscribedSquare(outline),
     }
     tessellationCache.set(shape, cached)
   }

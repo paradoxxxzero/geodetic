@@ -1,7 +1,7 @@
 // On-canvas transform handles for the single selected box in edit mode:
 // corner/edge resize (free 2-axis), a rotate handle and a link handle.
 // Handles are DOM overlays positioned by projecting the box's geodesic
-// corners each frame; dragging them edits the box in its local tangent frame.
+// corners each frame; dragging them resizes, rotates or links the box.
 import { Mesh } from './gl/mesh'
 import { gl } from './gl/renderer'
 import { createRibbon, fillRibbon } from './ribbon'
@@ -10,8 +10,9 @@ import { boxes } from './objects'
 import { camera, getMode, raycaster, render, scene } from './render'
 import { connectBoxes, surfaceAtRay } from './actions'
 import { record } from './history'
-import { updateBox } from './box'
-import { curvatureSpin, normalize } from './math'
+import { updateBox, applyCurvatureScale } from './box'
+import { outlinePoints } from './shapes'
+import { curvatureSpin } from './math'
 import { selectionColor } from './theme'
 import { pinBoxes, unpinBoxes } from './force'
 
@@ -43,10 +44,7 @@ const HANDLE_ICONS = {
     '<circle cx="19" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>',
 }
 
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s]
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const norm = a => {
   const n = Math.hypot(a[0], a[1], a[2])
   return n > 1e-12 ? mul(a, 1 / n) : [1, 0, 0]
@@ -114,21 +112,6 @@ const rayExit = (pts, cx, cy, dx, dy) => {
   return best
 }
 
-// Local tangent frame (centre + width/height axes) from the corner points.
-const frame = (points, center) => ({
-  c: center,
-  u: norm(sub(points[1], points[0])),
-  v: norm(sub(points[2], points[1])),
-})
-
-const resizeFrom = (orig, f, sx, sy) =>
-  orig.map(p => {
-    const off = sub(p, f.c)
-    const du = dot3(off, f.u)
-    const dv = dot3(off, f.v)
-    return normalize(add(f.c, add(mul(f.u, du * sx), mul(f.v, dv * sy))))
-  })
-
 let container = null
 const handles = {}
 let drag = null
@@ -194,7 +177,6 @@ const startDrag = (event, type) => {
     // Capture is best-effort; the window listeners below still drive the drag.
   }
   const orig = box.points.map(p => [...p])
-  const f = frame(orig, box.center)
   const [cx, cy] = project(box.center)
   const [hx, hy] = [handles[type].offsetLeft, handles[type].offsetTop]
   const axes = handleAxes(type)
@@ -202,7 +184,6 @@ const startDrag = (event, type) => {
     type,
     box,
     orig,
-    f,
     origW: box.width,
     origH: box.height,
     start: [event.clientX, event.clientY],
@@ -211,6 +192,9 @@ const startDrag = (event, type) => {
     // surface; the turn itself is applied as a surface isometry.
     screenCenter: [cx, cy],
     origCenter: [...box.center],
+    // Rotation accumulates across gestures: the grab-time angle is the base the
+    // screen delta is added to, so box.spin stays in step with the spun corners.
+    origSpin: box.spin ?? 0,
     lastScreenAngle: Math.atan2(event.clientY - cy, event.clientX - cx),
     totalScreenAngle: 0,
     signX: hx >= cx ? 1 : -1,
@@ -262,7 +246,9 @@ const onDragMove = event => {
     box.points = drag.orig.map(point =>
       curvatureSpin([...point], drag.origCenter, drag.totalScreenAngle)
     )
-    box.spin = drag.totalScreenAngle
+    // Accumulate on the grab-time angle so repeated gestures compound, matching
+    // the spun corners above (which start from the already-rotated orig).
+    box.spin = drag.origSpin + drag.totalScreenAngle
     updateBox(box)
     render()
     return
@@ -292,14 +278,20 @@ const onDragMove = event => {
         Math.max(MIN_SIZE, drag.origH + dy * wppY * drag.signY)
       )
     : drag.origH
-  box.points = resizeFrom(
-    drag.orig,
-    drag.f,
-    newW / drag.origW,
-    newH / drag.origH
-  )
   box.width = newW
   box.height = newH
+  // Regenerate the outline at the new size instead of scaling the grab-time
+  // offsets in a tangent frame: on a curved surface that frame is not
+  // orthogonal, so scaling 3D offsets drops each corner's normal component and
+  // the re-projection inflates the box (even a no-op resize would not be a
+  // no-op). outlinePoints maps the shape's local loop onto the quadric exactly,
+  // the way createBox/reset build it; box.spin is re-applied so the rotation
+  // survives and the curvature size scale keeps the apparent size consistent.
+  box.points = outlinePoints(box.shape, box.center, newW, newH)
+  if (box.spin) {
+    box.points = box.points.map(p => curvatureSpin(p, box.center, box.spin))
+  }
+  applyCurvatureScale(box)
   updateBox(box)
   render()
 }

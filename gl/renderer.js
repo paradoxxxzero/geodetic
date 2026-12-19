@@ -4,8 +4,8 @@
 // painter's algorithm on the curved surface, exactly as the Three.js version
 // behaved with depthTest:false materials).
 //
-// `gl`, `canvas` and `programs` are live module bindings: initGL() assigns them
-// once and every importer sees the current value.
+// `gl`, `canvas` and `anisotropy` are live module bindings: initGL() assigns
+// them once and every importer sees the current value.
 
 import { Program } from './program'
 import { createPostFX } from './post'
@@ -20,7 +20,7 @@ import {
 
 export let gl = null
 export let canvas = null
-export let programs = null
+let programs = null
 export let anisotropy = 1
 
 // Post-process state. `postEffect` is null for a plain draw, or an object with
@@ -50,7 +50,7 @@ export const scene = {
   },
 }
 
-export const clearColor = [1, 1, 1]
+const clearColor = [1, 1, 1]
 export const fog = { enabled: false, color: [1, 1, 1], near: 0.1, far: 40 }
 
 export const initGL = canvasElement => {

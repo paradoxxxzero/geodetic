@@ -43,7 +43,7 @@ const phase = (seed, octave) => {
 // it seamless when t wraps (closed loops); the octaves add a little character.
 // The loops are subdivided densely enough (FACE_TARGET) that the highest
 // octave still samples smoothly instead of aliasing into kinks.
-export const wobbleNoise = (seed, t) => {
+const wobbleNoise = (seed, t) => {
   let value = 0
   let amp = 1
   let total = 0

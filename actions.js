@@ -5,7 +5,6 @@ import { addLink, removeLink, ensureLinkLabel } from './link'
 import {
   curvature,
   setCurvature,
-  getPoints,
   surfacePoint,
   raySurface,
   xy,
@@ -35,12 +34,12 @@ import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
 import { toDot, fromDot } from './dot'
 import { arrowStyle } from './arrow'
-import { boxShape } from './shapes'
+import { boxShape, outlinePoints } from './shapes'
 
 const selectedBoxes = () => boxes.filter(box => box.selected)
 const selectedLinks = () => links.filter(link => link.selected)
 
-export const hexRgb = hex =>
+const hexRgb = hex =>
   [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
 
 export const rgbHex = (color = 0) => {
@@ -156,11 +155,32 @@ export const resetOrientation = () => {
   }
   record()
   selected.forEach(box => {
-    box.points = getPoints(box.center, box.width, box.height)
-    // Non-rect shapes read their rotation from box.spin, not their points.
+    // outlinePoints rebuilds the shape's own outline axis-aligned (getPoints
+    // would hand every shape rect corners); spin = 0 clears the rotation.
+    box.points = outlinePoints(box.shape, box.center, box.width, box.height)
     box.spin = 0
   })
   render()
+}
+
+// Screen-space tilt of the loop's top edge: the edge whose midpoint sits
+// highest on screen. Reading it off the rendered loop (a rect's corners, or the
+// subdivided border for other shapes) keeps this working for every shape — the
+// old corner-index read crashed on outlines with fewer than four points.
+const topEdgeTilt = (loop, width, height) => {
+  const pts = loop.map(p => camera.screenOf(p, width, height))
+  let bestTilt = 0
+  let bestY = Infinity
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]
+    const b = pts[(i + 1) % pts.length]
+    const midY = (a[1] + b[1]) / 2
+    if (midY < bestY) {
+      bestY = midY
+      bestTilt = Math.atan2(b[1] - a[1], b[0] - a[0])
+    }
+  }
+  return bestTilt
 }
 
 // One-shot: turn the target boxes (the selection, or every box when nothing is
@@ -178,10 +198,8 @@ export const alignHorizontal = () => {
   const width = window.innerWidth
   const height = window.innerHeight
   targets.forEach(box => {
-    const [topRight, , , topRightLeft] = box.points
-    const a = camera.screenOf(topRight, width, height)
-    const b = camera.screenOf(topRightLeft, width, height)
-    let tilt = Math.atan2(a[1] - b[1], a[0] - b[0])
+    const loop = box.borderPoints || box.points
+    let tilt = topEdgeTilt(loop, width, height)
     // Fold to the nearest horizontal so a box never flips upside down.
     while (tilt > Math.PI / 2) {
       tilt -= Math.PI
@@ -189,9 +207,14 @@ export const alignHorizontal = () => {
     while (tilt < -Math.PI / 2) {
       tilt += Math.PI
     }
+    // Spin so the top edge reads horizontal. box.spin tracks the same angle so
+    // the orientation survives a curvature change (reset) and composes with
+    // further rotates; rect boxes read it from the spun points, other shapes
+    // from box.spin in updateBox.
     box.points = box.points.map(point =>
       curvatureSpin([...point], box.center, -tilt)
     )
+    box.spin -= tilt
     updateBox(box)
   })
   render()
@@ -425,7 +448,10 @@ const placeBoxAtScreen = (box, x, y) => {
     return
   }
   box.center = point
-  box.points = getPoints(box.center, box.width, box.height)
+  // Layout tidying resets orientation (see alignSelected): rebuild the shape's
+  // own outline axis-aligned and clear the rotation every shape carries.
+  box.spin = 0
+  box.points = outlinePoints(box.shape, box.center, box.width, box.height)
   updateBox(box)
 }
 

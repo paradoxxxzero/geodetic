@@ -64,8 +64,3 @@ export const loadSaved = () => {
     return false
   }
 }
-
-export const clearHistory = () => {
-  past = []
-  future = []
-}

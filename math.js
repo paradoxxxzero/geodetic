@@ -324,10 +324,9 @@ export const getPoints = (center, width, height) => {
 }
 
 // Great-circle interpolation on the unit sphere.
-export const slerp = (u, v, step, reverse = false) => {
+export const slerp = (u, v, step) => {
   const d = Math.acos(clamp(dot(u, v, 1), -1, 1))
-  const o = reverse ? 2 * Math.PI - d : d
-  const s = Math.sin(o)
+  const s = Math.sin(d)
   const count = curveCount(step)
 
   if (Math.abs(s) < 1e-9) {
@@ -336,40 +335,38 @@ export const slerp = (u, v, step, reverse = false) => {
     }
     const w = orthogonal(u)
     return sample(count, t => {
-      const a = Math.cos(o * t)
-      const b = Math.sin(o * t)
+      const a = Math.cos(d * t)
+      const b = Math.sin(d * t)
       return [a * u[0] + b * w[0], a * u[1] + b * w[1], a * u[2] + b * w[2]]
     })
   }
 
   return sample(count, t => {
-    const a = Math.sin((1 - t) * o) / s
-    const b = Math.sin(t * o) / s
+    const a = Math.sin((1 - t) * d) / s
+    const b = Math.sin(t * d) / s
     return [u[0] * a + v[0] * b, u[1] * a + v[1] * b, u[2] * a + v[2] * b]
   })
 }
 
 // Geodesic interpolation on the unit hyperboloid (upper sheet).
-export const hlerp = (u, v, step, reverse = false) => {
+export const hlerp = (u, v, step) => {
   const d = Math.acosh(Math.max(1, dot(u, v, -1)))
   const s = Math.sinh(d)
-  const count = reverse ? 3 * curveCount(step) : curveCount(step)
+  const count = curveCount(step)
 
   if (s < 1e-9) {
     return sample(count, () => [...u])
   }
 
-  const start = reverse ? -d : 0
-  const span = reverse ? 3 * d : d
   return sample(count, t => {
-    const tt = start + span * t
+    const tt = d * t
     const a = Math.sinh(d - tt) / s
     const b = Math.sinh(tt) / s
     return [u[0] * a + v[0] * b, u[1] * a + v[1] * b, u[2] * a + v[2] * b]
   })
 }
 
-export const curve = (p, q, curveStep, c = curvature, reverse = false) => {
+export const curve = (p, q, curveStep, c = curvature) => {
   if (c === 0) {
     return sample(curveCount(curveStep), t => [
       p[0] + (q[0] - p[0]) * t,
@@ -379,8 +376,7 @@ export const curve = (p, q, curveStep, c = curvature, reverse = false) => {
   }
   const u = toUnit(p, c)
   const v = toUnit(q, c)
-  const points =
-    c < 0 ? hlerp(u, v, curveStep, reverse) : slerp(u, v, curveStep, reverse)
+  const points = c < 0 ? hlerp(u, v, curveStep) : slerp(u, v, curveStep)
   return points.map(point => fromUnit(point, c))
 }
 

@@ -164,13 +164,13 @@ export const initTheme = () => {
   applyUiTheme()
 }
 
-export const setUiTheme = theme => {
+const setUiTheme = theme => {
   uiTheme = theme
   applyUiTheme()
   saveSettings()
 }
 
-export const setCanvasTheme = theme => {
+const setCanvasTheme = theme => {
   canvasTheme = theme
   saveSettings()
 }

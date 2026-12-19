@@ -11,7 +11,7 @@ export const linearToSrgb = channel =>
 // palette colours are decoded here before the surface shader multiplies them by
 // the headlight term (the former Three.js ShaderMaterial received linear values
 // from Color and shaded in linear space).
-export const srgbToLinear = channel =>
+const srgbToLinear = channel =>
   channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
 
 export const srgbToLinearRgb = ([r, g, b]) => [
