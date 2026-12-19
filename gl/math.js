@@ -144,12 +144,12 @@ export const m4invert = m => {
   out[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det
   out[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det
   out[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det
-  out[10] = (a30 * b04 - a32 * b02 + a33 * b00) * det
-  out[11] = (a20 * b02 - a21 * b04 - a23 * b00) * det
+  out[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det
+  out[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det
   out[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det
   out[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det
   out[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det
-  out[15] = (a21 * b03 - a20 * b01 - a22 * b00) * det
+  out[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det
   return out
 }
 

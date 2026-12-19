@@ -48,10 +48,14 @@ export class Mesh {
     this.count = index ? index.length : positions.length / 3
     this.indexed = Boolean(index)
     this.hasUV = Boolean(uvs)
-    // CPU-side copies kept for raycasting; setPositions() writes into the same
-    // array the renderer uploads, so picking always sees current geometry.
+    // CPU-side copies kept for raycasting and in-place updates; setPositions()
+    // writes into the same array the renderer uploads, so picking always sees
+    // current geometry.
     this.positionArray = positions
+    this.uvArray = uvs
     this.indexArray = index
+    // Assigned by the consumer after construction (see lines.js materials).
+    this.material = null
 
     this.vao = gl.createVertexArray()
     gl.bindVertexArray(this.vao)

@@ -397,7 +397,9 @@ export const normalize = (point, c = curvature) => {
   return [point[0] * k, point[1] * k, point[2] * k]
 }
 
-export const surfacePoint = point => normalize([point.x, point.y, point.z])
+// Accepts a plain [x, y, z] array or an object with x/y/z components.
+export const surfacePoint = point =>
+  normalize(Array.isArray(point) ? point : [point.x, point.y, point.z])
 
 // Exact ray-quadric intersection for k(x²+y²)+z²=1: substitute the ray
 // o + t·d into the quadric and solve the quadratic in t. The backdrop mesh

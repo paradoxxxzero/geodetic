@@ -1,23 +1,11 @@
-import {
-  BufferGeometry,
-  BufferAttribute,
-  StreamDrawUsage,
-  MeshBasicMaterial,
-  Color,
-  Matrix4,
-  Mesh,
-  Vector3,
-  DoubleSide,
-  CanvasTexture,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  SRGBColorSpace,
-} from 'three'
-import { createRibbonGeometry, fillRibbon } from './ribbon'
+import { Mesh, Texture } from './gl/mesh'
+import { gl, anisotropy, scene } from './gl/renderer'
+import { hexToRgb } from './gl/color'
+import { createRibbon, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { curve, curveCount, getPoints, cross } from './math'
-import { arrowGeometry, arrowPlacement, arrowScale, arrowStyle } from './arrow'
-import { makeTextTexture, scene, renderer } from './render'
+import { arrowUnit, arrowPlacement, arrowScale, arrowStyle } from './arrow'
+import { makeTextTexture } from './render'
 import { links } from './objects'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme, selectionColor } from './theme'
@@ -30,18 +18,13 @@ const LABEL_FONT = 96
 // never covers the head it points at.
 const ARROW_GAP_FACTOR = 0.7
 
-const configureTexture = texture => {
-  texture.colorSpace = SRGBColorSpace
-  texture.minFilter = LinearMipmapLinearFilter
-  texture.magFilter = LinearFilter
-  texture.generateMipmaps = true
-  texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
-}
-
 // Labels sit on the dark/light canvas backdrop, so their ink follows the
 // canvas theme instead of the fixed black used for box text.
 const labelColor = () =>
   `#${canvasColors[canvasTheme].line.toString(16).padStart(6, '0')}`
+
+// Link colours may be a stored [r, g, b] array or a theme hex number.
+const strokeColorOf = color => (Array.isArray(color) ? color : hexToRgb(color))
 
 // (Re)build the label mesh when the link text changes; empty text removes it.
 export const ensureLinkLabel = link => {
@@ -53,32 +36,24 @@ export const ensureLinkLabel = link => {
         null,
         labelColor()
       )
-      const geometry = new BufferGeometry()
-      geometry.setAttribute(
-        'position',
-        new BufferAttribute(new Float32Array(12), 3).setUsage(StreamDrawUsage)
-      )
       // getPoints returns corners TR, BR, BL, TL; match the UVs to that order.
-      geometry.setAttribute(
-        'uv',
-        new BufferAttribute(new Float32Array([1, 1, 1, 0, 0, 0, 0, 1]), 2)
-      )
-      geometry.setIndex([0, 1, 2, 0, 2, 3])
-      const material = new MeshBasicMaterial({
-        map: new CanvasTexture(canvas),
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        side: DoubleSide,
+      const labelMesh = new Mesh(gl, {
+        positions: new Float32Array(12),
+        uvs: new Float32Array([1, 1, 1, 0, 0, 0, 0, 1]),
+        index: [0, 1, 2, 0, 2, 3],
       })
-      configureTexture(material.map)
-      link.labelMesh = new Mesh(geometry, material)
-      link.labelMesh.renderOrder = 2
+      labelMesh.material = {
+        type: 'textured',
+        texture: new Texture(gl, canvas, anisotropy),
+        tint: [1, 1, 1, 1],
+      }
+      labelMesh.renderOrder = 2
+      link.labelMesh = labelMesh
       link.labelSize = {
         width: (width / scale) * 0.001,
         height: (height / scale) * 0.001,
       }
-      scene.add(link.labelMesh)
+      scene.add(labelMesh)
     }
   } else if (link.labelMesh) {
     scene.remove(link.labelMesh)
@@ -87,36 +62,89 @@ export const ensureLinkLabel = link => {
   }
 }
 
-// One arrowhead mesh per end; the geometry is swapped for the chosen style and
-// shared from the arrow.js cache, so it is never disposed here.
-const createArrowMesh = () => {
-  const mesh = new Mesh(
-    arrowGeometry('arrow'),
-    new MeshBasicMaterial({
-      color: new Color('#000000'),
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: DoubleSide,
+// Bake a unit arrowhead into world space: local +x points into the box, +y is
+// the in-surface perpendicular, scaled by `scale` and translated to `tip`.
+const transformArrow = (unit, placement, scale, out) => {
+  const { tip, pointing, perp } = placement
+  const z = cross(pointing, perp)
+  const [sx, sy, sz] = scale
+  for (let i = 0; i < unit.positions.length; i += 3) {
+    const x = unit.positions[i] * sx
+    const y = unit.positions[i + 1] * sy
+    const zz = unit.positions[i + 2] * sz
+    out[i] = tip[0] + pointing[0] * x + perp[0] * y + z[0] * zz
+    out[i + 1] = tip[1] + pointing[1] * x + perp[1] * y + z[1] * zz
+    out[i + 2] = tip[2] + pointing[2] * x + perp[2] * y + z[2] * zz
+  }
+}
+
+// One arrowhead mesh per end, created lazily and rebuilt when the style
+// changes (the vertex count differs per style). The unit geometry is shared
+// from the arrow.js cache; only the baked positions live on the mesh.
+const updateArrowEnd = (
+  link,
+  meshKey,
+  styleKey,
+  box,
+  style,
+  fromStart,
+  geodesic,
+  gap,
+  lineColor
+) => {
+  const unit = arrowUnit(style)
+  if (style === 'none' || !unit) {
+    if (link[meshKey]) {
+      link[meshKey].visible = false
+    }
+    return
+  }
+  const placement = arrowPlacement(geodesic, box, fromStart, gap)
+  if (!placement) {
+    if (link[meshKey]) {
+      link[meshKey].visible = false
+    }
+    return
+  }
+  if (!link[meshKey] || link[styleKey] !== style) {
+    if (link[meshKey]) {
+      scene.remove(link[meshKey])
+      link[meshKey].dispose()
+    }
+    const mesh = new Mesh(gl, {
+      positions: new Float32Array(unit.positions),
+      index: unit.indices,
     })
+    mesh.material = createStrokeMaterial('#000000')
+    mesh.renderOrder = 3
+    link[meshKey] = mesh
+    link[styleKey] = style
+    scene.add(mesh)
+  }
+  const mesh = link[meshKey]
+  mesh.visible = true
+  transformArrow(
+    unit,
+    placement,
+    arrowScale(style, getLineWidth()),
+    mesh.positionArray
   )
-  mesh.renderOrder = 3
-  mesh.visible = false
-  mesh.userData.style = 'arrow'
-  return mesh
+  mesh.setPositions(mesh.positionArray)
+  mesh.material.color = [...lineColor]
 }
 
 export const createLink = link => {
   // Open ribbon along the geodesic; fans at the two ends round the caps
   // (they sit under the boxes anyway).
-  const geometry = createRibbonGeometry({
-    samples: COUNT,
-    closed: false,
-    fans: [0, COUNT - 1],
-  })
-  const material = createStrokeMaterial('#000000')
-
-  const line = new Mesh(geometry, material)
+  const line = new Mesh(
+    gl,
+    createRibbon({
+      samples: COUNT,
+      closed: false,
+      fans: [0, COUNT - 1],
+    })
+  )
+  line.material = createStrokeMaterial('#000000')
   line.renderOrder = 2
 
   link.line = line
@@ -127,58 +155,27 @@ export const createLink = link => {
   }
   link.head = arrowStyle(link.head)
   link.tail = arrowStyle(link.tail)
-  link.headMesh = createArrowMesh()
-  link.tailMesh = createArrowMesh()
-  scene.add(link.headMesh)
-  scene.add(link.tailMesh)
+  link.headMesh = null
+  link.tailMesh = null
+  link.headStyle = null
+  link.tailStyle = null
+  scene.add(line)
   ensureLinkLabel(link)
   updateLink(link)
-}
-
-const arrowBasis = new Matrix4()
-const updateArrowEnd = (mesh, box, style, fromStart, geodesic, gap, line) => {
-  if (!mesh) {
-    return
-  }
-  if (style === 'none') {
-    mesh.visible = false
-    return
-  }
-  const placement = arrowPlacement(geodesic, box, fromStart, gap)
-  if (!placement) {
-    mesh.visible = false
-    return
-  }
-  mesh.visible = true
-  if (mesh.userData.style !== style) {
-    mesh.geometry = arrowGeometry(style)
-    mesh.userData.style = style
-  }
-  const [sx, sy, sz] = arrowScale(style, getLineWidth())
-  mesh.scale.set(sx, sy, sz)
-  // Local +x points into the box, +y is the in-surface perpendicular.
-  arrowBasis.makeBasis(
-    new Vector3(...placement.pointing),
-    new Vector3(...placement.perp),
-    new Vector3(...cross(placement.pointing, placement.perp))
-  )
-  mesh.quaternion.setFromRotationMatrix(arrowBasis)
-  mesh.position.set(...placement.tip)
-  mesh.material.color.copy(line.material.color)
 }
 
 export const updateLink = link => {
   const { line, boxes } = link
   const p1p2 = curve(boxes[0].center, boxes[1].center, LINK_PRECISION)
 
-  fillRibbon(line.geometry, p1p2, {
+  fillRibbon(line, p1p2, {
     halfWidth: getLineWidth() / 2,
     closed: false,
     fanIndices: [0, COUNT - 1],
   })
 
   const selected = link.selected || boxes.every(box => box.selected)
-  line.material.color.set(
+  line.material.color = strokeColorOf(
     selected
       ? selectionColor
       : link.hovered
@@ -190,47 +187,56 @@ export const updateLink = link => {
   // and aimed along the geodesic (see arrow.js for the placement maths).
   const gap = getLineWidth() * ARROW_GAP_FACTOR
   updateArrowEnd(
-    link.headMesh,
+    link,
+    'headMesh',
+    'headStyle',
     link.boxes[1],
     link.head,
     false,
     p1p2,
     gap,
-    line
+    line.material.color
   )
-  updateArrowEnd(link.tailMesh, link.boxes[0], link.tail, true, p1p2, gap, line)
+  updateArrowEnd(
+    link,
+    'tailMesh',
+    'tailStyle',
+    link.boxes[0],
+    link.tail,
+    true,
+    p1p2,
+    gap,
+    line.material.color
+  )
 
   // Label sits on the surface at the geodesic midpoint.
   if (link.labelMesh) {
     const mid = p1p2[Math.floor(p1p2.length / 2)]
     const corners = getPoints(mid, link.labelSize.width, link.labelSize.height)
-    const labelPositions = link.labelMesh.geometry.attributes.position.array
+    const labelPositions = link.labelMesh.positionArray
     corners.forEach(([x, y, z], i) => {
       labelPositions[i * 3] = x
       labelPositions[i * 3 + 1] = y
       labelPositions[i * 3 + 2] = z
     })
-    link.labelMesh.geometry.attributes.position.needsUpdate = true
-    link.labelMesh.geometry.computeBoundingSphere()
+    link.labelMesh.setPositions(labelPositions)
   }
 }
 
 export const addLink = link => {
   createLink(link)
-  scene.add(link.line)
   links.push(link)
 }
 
 export const removeLink = link => {
   scene.remove(link.line)
   disposeObject(link.line)
-  // Arrowhead geometries are shared from the arrow.js cache; only the
-  // per-mesh material is ours to release.
+  // Arrowhead meshes own their baked buffers; release them whole.
   for (const key of ['headMesh', 'tailMesh']) {
     const mesh = link[key]
     if (mesh) {
       scene.remove(mesh)
-      mesh.material.dispose()
+      mesh.dispose()
       link[key] = null
     }
   }

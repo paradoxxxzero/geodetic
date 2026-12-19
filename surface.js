@@ -1,22 +1,15 @@
-import {
-  DoubleSide,
-  BufferGeometry,
-  BufferAttribute,
-  Mesh,
-  ShaderMaterial,
-  Color,
-  UniformsLib,
-  UniformsUtils,
-} from 'three'
+import { Mesh } from './gl/mesh'
+import { gl } from './gl/renderer'
+import { hexToRgb } from './gl/color'
 import { curvature, xy, chartExtent } from './math'
 import { canvasColors, canvasTheme } from './theme'
 
 export let surface
 
 // The backdrop is one mesh drawing two aspects: the shaded quadric sheet and
-// the coordinate grid, both in a single ShaderMaterial so the grid is always
-// perfectly aligned with (and drawn on top of) the surface. State lives here;
-// actions/UI flip it through the setters below.
+// the coordinate grid, both in a single program so the grid is always perfectly
+// aligned with (and drawn on top of) the surface. State lives here; actions/UI
+// flip it through the setters below.
 // The shaded sheet is on by default (it used to be visible-but-invisible);
 // the grid stays opt-in, as it always was.
 let surfaceShading = true
@@ -57,120 +50,39 @@ const LIGHT_DECAY = 0.35
 // so its lines land on the same coordinates the diagram is placed in.
 const chartScale = c => (c > 1 ? Math.sqrt(c) : 1)
 
-const vertexShader = /* glsl */ `
-  varying vec3 vWorldPosition;
-  #include <fog_pars_vertex>
-  void main() {
-    vWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    #include <fog_vertex>
-  }
-`
-
-const fragmentShader = /* glsl */ `
-  uniform vec3 uSurfaceColor;
-  uniform vec3 uGridColor;
-  uniform float uOpacity;
-  uniform float uGridEnabled;
-  uniform float uGridSpacing;
-  uniform float uChartScale;
-  uniform float uGridOpacity;
-  uniform float uGridWidth;
-  uniform float uCurvature;
-  uniform vec3 uAmbient;
-  uniform vec3 uLightColor;
-  uniform float uLightDecay;
-  varying vec3 vWorldPosition;
-  #include <fog_pars_fragment>
-  void main() {
-    // The interpolated world position lives on triangle chords, so a pattern
-    // evaluated from it bends at every mesh edge — grid curves come out as
-    // polylines. Intersecting the view ray with the quadric k(x²+y²)+z²=1
-    // snaps each fragment to the exact surface point instead, which makes the
-    // chart field smooth per fragment at any mesh resolution.
-    vec3 origin = cameraPosition;
-    vec3 dir = normalize(vWorldPosition - origin);
-    float qa = uCurvature * (dir.x * dir.x + dir.y * dir.y) + dir.z * dir.z;
-    float qb = 2.0 * (uCurvature * (origin.x * dir.x + origin.y * dir.y) + origin.z * dir.z);
-    float qc = uCurvature * (origin.x * origin.x + origin.y * origin.y) + origin.z * origin.z - 1.0;
-    vec3 point = vWorldPosition;
-    float disc = qb * qb - 4.0 * qa * qc;
-    if (disc > 0.0 && abs(qa) > 1e-6) {
-      float sq = sqrt(disc);
-      float t1 = (-qb - sq) / (2.0 * qa);
-      float t2 = (-qb + sq) / (2.0 * qa);
-      vec3 p1 = origin + t1 * dir;
-      vec3 p2 = origin + t2 * dir;
-      // Two roots on closed sheets (k > 0): keep the one the fragment is on.
-      vec3 d1 = p1 - vWorldPosition;
-      vec3 d2 = p2 - vWorldPosition;
-      point = dot(d1, d1) < dot(d2, d2) ? p1 : p2;
-    }
-    // The sheet is the quadric k(x²+y²)+z²=1, so its normal is the gradient
-    // (kx, ky, z) — analytic, independent of triangle winding, and valid for
-    // every curvature. Flip it toward the viewer so the headlight below sees
-    // the side the camera is on.
-    vec3 normal = normalize(vec3(
-      uCurvature * point.x,
-      uCurvature * point.y,
-      point.z
-    ));
-    // Headlight at the camera: brightness follows how directly each patch
-    // faces the viewer, so the curved sheet reads as a curved sheet.
-    vec3 toCamera = origin - point;
-    float dist = length(toCamera);
-    vec3 lightDir = toCamera / max(dist, 1e-4);
-    if (dot(normal, lightDir) < 0.0) {
-      normal = -normal;
-    }
-    float ndotl = max(dot(normal, lightDir), 0.0);
-    float atten = pow(max(dist, 1e-4), -uLightDecay);
-    vec3 color = uSurfaceColor * (uAmbient + uLightColor * ndotl * atten);
-    float alpha = uOpacity;
-    if (uGridEnabled > 0.5) {
-      // Chart coordinates of this fragment; grid lines sit on integer
-      // multiples of the spacing. fwidth keeps the lines ~constant width on
-      // screen even where the perspective compresses the sheet near the rim.
-      vec2 chart = vec2(-point.x, point.y) * uChartScale;
-      vec2 gridCoord = chart / uGridSpacing;
-      vec2 lineDist = abs(fract(gridCoord - 0.5) - 0.5) / fwidth(gridCoord);
-      float grid = 1.0 - min(min(lineDist.x, lineDist.y) / uGridWidth, 1.0);
-      color = mix(color, uGridColor, grid);
-      alpha = mix(alpha, uGridOpacity, grid);
-    }
-    gl_FragColor = vec4(color, alpha);
-    #include <fog_fragment>
-  }
-`
-
+// The backdrop material: uniform state plus the setter the renderer calls each
+// draw. Colours are sRGB (the shader passes them through, see gl/shaders.js).
 const makeMaterial = () => {
   const colors = canvasColors[canvasTheme]
-  return new ShaderMaterial({
-    uniforms: UniformsUtils.merge([
-      UniformsLib.fog,
-      {
-        uSurfaceColor: { value: new Color(colors.surface) },
-        uGridColor: { value: new Color(colors.grid) },
-        uOpacity: { value: 0 },
-        uGridEnabled: { value: 0 },
-        uGridSpacing: { value: gridSpacing },
-        uChartScale: { value: chartScale(curvature) },
-        uGridOpacity: { value: GRID_OPACITY },
-        uGridWidth: { value: GRID_WIDTH },
-        uCurvature: { value: curvature },
-        uAmbient: { value: new Color(AMBIENT, AMBIENT, AMBIENT) },
-        uLightColor: { value: new Color(LIGHT, LIGHT, LIGHT) },
-        uLightDecay: { value: LIGHT_DECAY },
-      },
-    ]),
-    vertexShader,
-    fragmentShader,
-    side: DoubleSide,
-    transparent: true,
-    depthWrite: false,
-    fog: true,
-  })
+  return {
+    type: 'surface',
+    surfaceColor: hexToRgb(colors.surface),
+    gridColor: hexToRgb(colors.grid),
+    opacity: 0,
+    gridEnabled: 0,
+    gridSpacing,
+    chartScale: chartScale(curvature),
+    gridOpacity: GRID_OPACITY,
+    gridWidth: GRID_WIDTH,
+    curvature,
+    ambient: AMBIENT,
+    light: LIGHT,
+    lightDecay: LIGHT_DECAY,
+    applyUniforms(program) {
+      program.setVec3('uSurfaceColor', ...this.surfaceColor)
+      program.setVec3('uGridColor', ...this.gridColor)
+      program.setFloat('uOpacity', this.opacity)
+      program.setFloat('uGridEnabled', this.gridEnabled)
+      program.setFloat('uGridSpacing', this.gridSpacing)
+      program.setFloat('uChartScale', this.chartScale)
+      program.setFloat('uGridOpacity', this.gridOpacity)
+      program.setFloat('uGridWidth', this.gridWidth)
+      program.setFloat('uCurvature', this.curvature)
+      program.setFloat('uAmbient', this.ambient)
+      program.setFloat('uLight', this.light)
+      program.setFloat('uLightDecay', this.lightDecay)
+    },
+  }
 }
 
 // The backdrop is the quadric k(x²+y²)+z²=1 sampled over the chart domain, so
@@ -242,14 +154,8 @@ export const createSurface = () => {
     }
   }
 
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(positions, 3))
-  geometry.setIndex(index)
-  geometry.setDrawRange(0, index.length)
-  geometry.computeVertexNormals()
-  geometry.computeBoundingSphere()
-
-  surface = new Mesh(geometry, makeMaterial())
+  surface = new Mesh(gl, { positions, index })
+  surface.material = makeMaterial()
   surface.renderOrder = -1
   applySurfaceState()
   return surface
@@ -262,10 +168,8 @@ export const updateSurface = () => {
   if (!surface) {
     return
   }
-  const positions = surface.geometry.attributes.position.array
-  fillSurfacePositions(positions)
-  surface.geometry.attributes.position.needsUpdate = true
-  surface.geometry.computeBoundingSphere()
+  fillSurfacePositions(surface.positionArray)
+  surface.setPositions(surface.positionArray)
   applySurfaceState()
 }
 
@@ -275,14 +179,24 @@ const applySurfaceState = () => {
   if (!surface) {
     return
   }
-  const u = surface.material.uniforms
-  u.uOpacity.value = surfaceShading ? SHADING_OPACITY : 0
-  u.uGridEnabled.value = gridEnabled ? 1 : 0
-  u.uGridSpacing.value = effectiveSpacing()
-  u.uChartScale.value = chartScale(curvature)
-  u.uCurvature.value = curvature
+  const material = surface.material
+  material.opacity = surfaceShading ? SHADING_OPACITY : 0
+  material.gridEnabled = gridEnabled ? 1 : 0
+  material.gridSpacing = effectiveSpacing()
+  material.chartScale = chartScale(curvature)
+  material.curvature = curvature
   // The mesh only needs to rasterise when at least one aspect is visible.
   surface.visible = surfaceShading || gridEnabled
+}
+
+// Re-read the canvas palette into the backdrop colours (theme flip).
+export const applySurfaceColors = () => {
+  if (!surface) {
+    return
+  }
+  const colors = canvasColors[canvasTheme]
+  surface.material.surfaceColor = hexToRgb(colors.surface)
+  surface.material.gridColor = hexToRgb(colors.grid)
 }
 
 export const setSurfaceShading = enabled => {

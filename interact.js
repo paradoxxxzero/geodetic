@@ -1,6 +1,8 @@
 import interact from 'interactjs'
-import { Mesh, Vector2, Vector3 } from 'three'
-import { createRibbonGeometry, fillRibbon } from './ribbon'
+import { Mesh } from './gl/mesh'
+import { gl, canvas } from './gl/renderer'
+import { v3copy, v3add, v3scale, v3distance } from './gl/math'
+import { createRibbon, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import {
   addBoxAt,
@@ -33,7 +35,6 @@ import {
   getMode,
   raycaster,
   render,
-  renderer,
   scene,
   setMode,
   toggleNavigate,
@@ -43,12 +44,11 @@ import { selectionColor } from './theme'
 import { toggleForce, pinBoxes, unpinBoxes } from './force'
 
 export const interactions = () => {
-  const pointer = (x, y) => {
-    const p = new Vector2()
-    p.x = (2 * x) / window.innerWidth - 1
-    p.y = 1 - (2 * y) / window.innerHeight
-    return p
-  }
+  // Screen pixels -> NDC in [-1, 1] for the raycaster.
+  const pointer = (x, y) => [
+    (2 * x) / window.innerWidth - 1,
+    1 - (2 * y) / window.innerHeight,
+  ]
 
   const rotate = d => {
     const all = boxes.every(box => !box.selected)
@@ -72,10 +72,10 @@ export const interactions = () => {
   let rotateState = null
 
   const projectToScreen = p => {
-    const v = new Vector3(...p).project(camera)
+    const v = camera.project(p)
     return [
-      ((v.x + 1) / 2) * window.innerWidth,
-      ((1 - v.y) / 2) * window.innerHeight,
+      ((v[0] + 1) / 2) * window.innerWidth,
+      ((1 - v[1]) / 2) * window.innerHeight,
     ]
   }
 
@@ -158,15 +158,13 @@ export const interactions = () => {
   // Shift+drag from a box draws a preview and links on release.
   let linkSource = null
   // One segment with round caps at both ends.
-  const previewGeometry = createRibbonGeometry({
+  const previewGeometry = createRibbon({
     samples: 2,
     closed: false,
     fans: [0, 1],
   })
-  const linkPreview = new Mesh(
-    previewGeometry,
-    createStrokeMaterial(selectionColor)
-  )
+  const linkPreview = new Mesh(gl, previewGeometry)
+  linkPreview.material = createStrokeMaterial(selectionColor)
   linkPreview.visible = false
   linkPreview.renderOrder = 3
   scene.add(linkPreview)
@@ -174,16 +172,12 @@ export const interactions = () => {
   const updateLinkPreview = (x, y) => {
     raycaster.setFromCamera(pointer(x, y), camera)
     const hit = surfaceAtRay(raycaster.ray)
-    const target = hit ? new Vector3(...hit) : new Vector3(...linkSource.center)
-    fillRibbon(
-      linkPreview.geometry,
-      [linkSource.center, [target.x, target.y, target.z]],
-      {
-        halfWidth: getLineWidth() / 2,
-        closed: false,
-        fanIndices: [0, 1],
-      }
-    )
+    const target = hit ?? linkSource.center
+    fillRibbon(linkPreview, [linkSource.center, target], {
+      halfWidth: getLineWidth() / 2,
+      closed: false,
+      fanIndices: [0, 1],
+    })
     linkPreview.visible = true
     render()
   }
@@ -248,9 +242,9 @@ export const interactions = () => {
       return
     }
     boxes.forEach(box => {
-      const v = new Vector3(...box.center).project(camera)
-      const px = ((v.x + 1) / 2) * window.innerWidth
-      const py = ((1 - v.y) / 2) * window.innerHeight
+      const v = camera.project(box.center)
+      const px = ((v[0] + 1) / 2) * window.innerWidth
+      const py = ((1 - v[1]) / 2) * window.innerHeight
       if (px >= left && px <= right && py >= top && py <= bottom) {
         box.selected = true
       }
@@ -303,10 +297,8 @@ export const interactions = () => {
   }
   window.addEventListener('keydown', onSpaceKey(true))
   window.addEventListener('keyup', onSpaceKey(false))
-  renderer.domElement.addEventListener('contextmenu', event =>
-    event.preventDefault()
-  )
-  renderer.domElement.addEventListener(
+  canvas.addEventListener('contextmenu', event => event.preventDefault())
+  canvas.addEventListener(
     'pointerdown',
     event => {
       if (controls.enabled) {
@@ -320,10 +312,10 @@ export const interactions = () => {
       panState = {
         x: event.clientX,
         y: event.clientY,
-        pos: camera.position.clone(),
-        target: controls.target.clone(),
+        pos: v3copy(camera.position),
+        target: v3copy(controls.target),
       }
-      renderer.domElement.style.cursor = 'grabbing'
+      canvas.style.cursor = 'grabbing'
     },
     true
   )
@@ -333,18 +325,20 @@ export const interactions = () => {
     }
     const dx = event.clientX - panState.x
     const dy = event.clientY - panState.y
-    const dist = panState.pos.distanceTo(panState.target)
+    const dist = v3distance(panState.pos, panState.target)
     const wpp =
       (2 * dist * Math.tan((camera.fov / 2) * (Math.PI / 180))) /
       window.innerHeight /
       camera.zoom
-    const right = new Vector3().setFromMatrixColumn(camera.matrix, 0)
-    const up = new Vector3().setFromMatrixColumn(camera.matrix, 1)
-    const delta = new Vector3()
-      .addScaledVector(right, -dx * wpp)
-      .addScaledVector(up, dy * wpp)
-    camera.position.copy(panState.pos).add(delta)
-    controls.target.copy(panState.target).add(delta)
+    // A pan is a pure translation: the camera basis (right/up) is unchanged,
+    // so the previous frame's columns are the right ones to move along.
+    const delta = v3add(
+      v3scale(camera.right, -dx * wpp),
+      v3scale(camera.upVec, dy * wpp)
+    )
+    camera.position = v3add(panState.pos, delta)
+    controls.target = v3add(panState.target, delta)
+    camera.updateMatrices()
     render()
   })
   const endPan = () => {
@@ -352,7 +346,7 @@ export const interactions = () => {
       return
     }
     panState = null
-    renderer.domElement.style.cursor = ''
+    canvas.style.cursor = ''
   }
   window.addEventListener('pointerup', endPan)
   window.addEventListener('pointercancel', endPan)
@@ -370,10 +364,10 @@ export const interactions = () => {
     links.forEach(link => {
       link.hovered = link === object
     })
-    renderer.domElement.style.cursor = object ? 'pointer' : ''
+    canvas.style.cursor = object ? 'pointer' : ''
     render()
   }
-  renderer.domElement.addEventListener('pointermove', event => {
+  canvas.addEventListener('pointermove', event => {
     if (
       controls.enabled ||
       getMode() !== 'edit' ||
@@ -410,7 +404,7 @@ export const interactions = () => {
   }
 
   let lastWheelAt = 0
-  renderer.domElement.addEventListener(
+  canvas.addEventListener(
     'wheel',
     event => {
       // In navigate mode the wheel belongs to OrbitControls (zoom).
@@ -454,10 +448,10 @@ export const interactions = () => {
               panState = {
                 x: e.x0,
                 y: e.y0,
-                pos: camera.position.clone(),
-                target: controls.target.clone(),
+                pos: v3copy(camera.position),
+                target: v3copy(controls.target),
               }
-              renderer.domElement.style.cursor = 'grabbing'
+              canvas.style.cursor = 'grabbing'
             } else if (currentMode === 'view') {
               rotateState = { last: [e.x0, e.y0], recorded: false }
             } else if (currentMode === 'edit') {
@@ -578,7 +572,7 @@ export const interactions = () => {
         raycaster.setFromCamera(pointer(e.x, e.y), camera)
         const hit = surfaceAtRay(raycaster.ray)
         if (hit) {
-          console.log(surfacePoint(new Vector3(...hit)))
+          console.log(surfacePoint(hit))
         }
         return
       }
@@ -625,7 +619,7 @@ export const interactions = () => {
       } else {
         const hit = surfaceAtRay(raycaster.ray)
         if (hit) {
-          await addBoxAt(new Vector3(...hit))
+          await addBoxAt(hit)
         }
       }
     })

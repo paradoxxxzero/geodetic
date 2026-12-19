@@ -1,5 +1,4 @@
 // Commands shared by the toolbar, the keyboard and the pointer interactions.
-import { Vector2, Vector3 } from 'three'
 import { boxes, links, resetToDefaults } from './objects'
 import { addBox, removeBox, changeBoxText, rebuildBox, updateBox } from './box'
 import { addLink, removeLink, ensureLinkLabel } from './link'
@@ -12,12 +11,12 @@ import {
   xy,
   chartOf,
 } from './math'
+import { canvas } from './gl/renderer'
 import {
   render,
   reset,
   set,
   clearScene,
-  renderer,
   toggleFog,
   camera,
   raycaster,
@@ -330,25 +329,24 @@ export const connectBoxes = (a, b) => {
 // surface. Orientation is reset to axis-aligned; these are layout tidying
 // actions.
 const screenOf = box => {
-  const v = new Vector3(...box.center).project(camera)
+  const v = camera.project(box.center)
   return [
-    ((v.x + 1) / 2) * window.innerWidth,
-    ((1 - v.y) / 2) * window.innerHeight,
+    ((v[0] + 1) / 2) * window.innerWidth,
+    ((1 - v[1]) / 2) * window.innerHeight,
   ]
 }
 
 // Screen point -> exact surface point. The ray is solved against the quadric
 // analytically (raySurface); raycasting the backdrop mesh would land on its
 // triangle planes, which sit off the surface.
-export const surfaceAtRay = ray =>
-  raySurface(ray.origin.toArray(), ray.direction.toArray())
+export const surfaceAtRay = ray => raySurface(ray.origin, ray.direction)
 
 export const surfaceAtScreen = (x, y) => {
   const hit = (sx, sy) => {
-    const p = new Vector2(
+    const p = [
       (2 * sx) / window.innerWidth - 1,
-      1 - (2 * sy) / window.innerHeight
-    )
+      1 - (2 * sy) / window.innerHeight,
+    ]
     raycaster.setFromCamera(p, camera)
     return surfaceAtRay(raycaster.ray)
   }
@@ -380,9 +378,9 @@ const placeBoxAtScreen = (box, x, y) => {
 const screenRect = box => {
   const rect = [Infinity, Infinity, -Infinity, -Infinity]
   box.points.forEach(p => {
-    const v = new Vector3(...p).project(camera)
-    const x = ((v.x + 1) / 2) * window.innerWidth
-    const y = ((1 - v.y) / 2) * window.innerHeight
+    const v = camera.project(p)
+    const x = ((v[0] + 1) / 2) * window.innerWidth
+    const y = ((1 - v[1]) / 2) * window.innerHeight
     rect[0] = Math.min(rect[0], x)
     rect[1] = Math.min(rect[1], y)
     rect[2] = Math.max(rect[2], x)
@@ -683,6 +681,8 @@ export const loadDiagram = async file => {
 }
 
 export const exportImage = () => {
+  // Render and read synchronously in the same task: the WebGL drawing buffer
+  // is only cleared at the next composite, so the pixels are still intact.
   render()
-  download('geodetic.png', renderer.domElement.toDataURL('image/png'))
+  download('geodetic.png', canvas.toDataURL('image/png'))
 }

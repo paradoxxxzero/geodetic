@@ -26,7 +26,6 @@
     "@fontsource/merriweather": "^5.3.1",
     "@fontsource/montserrat": "^5.3.1",
     "@fontsource/roboto": "^5.3.1",
-    "interactjs": "^1.10.29",
-    "three": "^0.187.0"
+    "interactjs": "^1.10.29"
   }
 }

@@ -1,17 +1,7 @@
-import {
-  BufferGeometry,
-  BufferAttribute,
-  StreamDrawUsage,
-  DoubleSide,
-  Mesh,
-  Color,
-  MeshBasicMaterial,
-  CanvasTexture,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  SRGBColorSpace,
-} from 'three'
-import { createRibbonGeometry, fillRibbon } from './ribbon'
+import { Mesh, Texture } from './gl/mesh'
+import { gl, anisotropy, scene } from './gl/renderer'
+import { linearToSrgb, hexToRgb, rgbToHex } from './gl/color'
+import { createRibbon, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { curve, curveCount, surfacePoint } from './math'
 import {
@@ -21,7 +11,7 @@ import {
   outlinePoints,
 } from './shapes'
 import { DEFAULT_FONT } from './fonts'
-import { makeTextTexture, scene, renderer } from './render'
+import { makeTextTexture } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme, selectionColor } from './theme'
@@ -71,22 +61,21 @@ export const updateLayers = () => {
 }
 
 // The label colour is baked into the face texture, so the face colour has to be
-// baked too (the material colour then goes white). box.color has always been
-// fed to material.color as a linear value that the renderer encodes on output,
-// which reads brighter than the sRGB value itself; baking the face through the
-// same sRGB encode reproduces that look exactly, so only the label changes.
-const linearToSrgb = channel =>
-  channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055
-const rgbToHex = (color = [0, 0, 0]) =>
-  '#' +
-  color
-    .map(channel =>
-      Math.round(Math.min(1, Math.max(0, channel)) * 255)
-        .toString(16)
-        .padStart(2, '0')
-    )
-    .join('')
+// baked too (the material tint then goes white). box.color has always been fed
+// to the renderer as a linear value that gets encoded on output, which reads
+// brighter than the sRGB value itself; baking the face through the same sRGB
+// encode reproduces that look exactly, so only the label changes.
 const BLACK = [0, 0, 0]
+
+// Border colour follows selection / hover / theme.
+const borderColors = box =>
+  hexToRgb(
+    box.selected
+      ? selectionColor
+      : box.hovered
+        ? canvasColors[canvasTheme].hover
+        : canvasColors[canvasTheme].line
+  )
 
 export const createBox = box => {
   box.shape = boxShape(box.shape)
@@ -150,72 +139,47 @@ export const createBox = box => {
   const vertexCount = rectangular ? EDGE * EDGE : outline.length
   const positions = new Float32Array(3 * vertexCount)
   const uvs = new Float32Array(2 * vertexCount)
-  const geometry = new BufferGeometry()
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(positions, 3).setUsage(StreamDrawUsage)
-  )
-  geometry.setAttribute(
-    'uv',
-    new BufferAttribute(uvs, 2).setUsage(StreamDrawUsage)
-  )
-
-  if (rectangular) {
-    geometry.setIndex(RECTANGULAR_INDEX)
-    geometry.setDrawRange(0, RECTANGULAR_INDEX.length)
-  } else {
-    geometry.setIndex(tris)
-    geometry.setDrawRange(0, tris.length)
+  const index = rectangular ? RECTANGULAR_INDEX : tris
+  if (!rectangular) {
     uvs.set(faceUVs)
-    geometry.attributes.uv.needsUpdate = true
   }
 
   // The border is a closed ribbon loop of the outline; fans at the sharp
   // corners keep the joins round at any width.
-  const lineGeometry = createRibbonGeometry({
-    samples: rectangular ? 4 * EDGE - 3 : outline.length,
-    closed: true,
-    fans: box.fans,
-  })
+  const lineMesh = new Mesh(
+    gl,
+    createRibbon({
+      samples: rectangular ? 4 * EDGE - 3 : outline.length,
+      closed: true,
+      fans: box.fans,
+    })
+  )
 
   // Boxes all live on the same surface, so depth cannot order them reliably;
   // updateLayers() assigns a stable paint order before each render.
-  const material = new MeshBasicMaterial({
-    side: DoubleSide,
-    // A baked face texture carries the colour, so the material is white; the
-    // point shape has no texture and keeps the face colour directly.
-    color: canvas ? new Color(0xffffff) : new Color().fromArray(box.color),
-    map: canvas ? new CanvasTexture(canvas) : null,
-    transparent: true,
-    opacity: 1,
-    depthTest: false,
-    depthWrite: false,
-  })
-  if (material.map) {
-    // Crisp text at any zoom: supersampled texture, mipmaps for downscaling
-    // and anisotropic filtering for the oblique surface view.
-    material.map.needsUpdate = true
-    material.map.colorSpace = SRGBColorSpace
-    material.map.minFilter = LinearMipmapLinearFilter
-    material.map.magFilter = LinearFilter
-    material.map.generateMipmaps = true
-    material.map.anisotropy = renderer.capabilities.getMaxAnisotropy()
-  }
-  const lineMaterial = createStrokeMaterial('#000000')
+  // A baked face texture carries the colour, so the tint is white; the point
+  // shape has no texture and keeps the face colour directly (sRGB-encoded).
+  const material = canvas
+    ? {
+        type: 'textured',
+        texture: new Texture(gl, canvas, anisotropy),
+        tint: [1, 1, 1, 1],
+      }
+    : { type: 'solid', color: [...box.color.map(linearToSrgb), 1] }
 
-  const boxMesh = new Mesh(geometry, material)
-  const boxLine = new Mesh(lineGeometry, lineMaterial)
-  boxMesh.add(boxLine)
+  const faceMesh = new Mesh(gl, { positions, uvs, index })
+  faceMesh.material = material
+  lineMesh.material = createStrokeMaterial('#000000')
 
-  box.mesh = boxMesh
-  box.line = boxLine
+  box.mesh = faceMesh
+  box.line = lineMesh
   updateBox(box)
 }
 
 export const updateBox = box => {
   const { mesh, line, points } = box
 
-  const positions = mesh.geometry.attributes.position.array
+  const positions = mesh.positionArray
 
   if (box.shape !== 'box') {
     // The face vertices are the outline points themselves; the border ribbon
@@ -225,24 +189,17 @@ export const updateBox = box => {
       positions[i * 3 + 1] = y
       positions[i * 3 + 2] = z
     })
-    mesh.geometry.attributes.position.needsUpdate = true
-    mesh.geometry.computeBoundingSphere()
-    fillRibbon(line.geometry, points, {
+    mesh.setPositions(positions)
+    fillRibbon(line, points, {
       halfWidth: getLineWidth() / 2,
       closed: true,
       fanIndices: box.fans,
     })
-    line.material.color.set(
-      box.selected
-        ? selectionColor
-        : box.hovered
-          ? canvasColors[canvasTheme].hover
-          : canvasColors[canvasTheme].line
-    )
+    line.material.color = borderColors(box)
     return
   }
 
-  const uvs = mesh.geometry.attributes.uv.array
+  const uvs = mesh.uvArray
 
   const [p1, p2, p3, p4] = points
   const p1p2 = curve(p1, p2, BOX_PRECISION)
@@ -257,7 +214,7 @@ export const updateBox = box => {
     .concat(p2p3.slice(1))
     .concat(p3p4.slice(1))
     .concat(p4p1.slice(1))
-  fillRibbon(line.geometry, borders, {
+  fillRibbon(line, borders, {
     halfWidth: getLineWidth() / 2,
     closed: true,
     fanIndices: BOX_CORNERS,
@@ -276,29 +233,24 @@ export const updateBox = box => {
     }
   }
 
-  mesh.geometry.attributes.position.needsUpdate = true
-  mesh.geometry.attributes.uv.needsUpdate = true
-  mesh.geometry.computeBoundingSphere()
-
-  line.material.color.set(
-    box.selected
-      ? selectionColor
-      : box.hovered
-        ? canvasColors[canvasTheme].hover
-        : canvasColors[canvasTheme].line
-  )
+  mesh.setPositions(positions)
+  mesh.setUVs(uvs)
+  line.material.color = borderColors(box)
 }
 
 export const addBox = box => {
   createBox(box)
   scene.add(box.mesh)
+  scene.add(box.line)
   boxes.push(box)
   updateLayers()
 }
 
 export const removeBox = box => {
   scene.remove(box.mesh)
+  scene.remove(box.line)
   disposeObject(box.mesh)
+  disposeObject(box.line)
   boxes.splice(boxes.indexOf(box), 1)
 }
 
@@ -313,7 +265,9 @@ export const rebuildBox = box => {
   // changed) box.shape.
   const oldShape = box.shapeBuilt ?? boxShape(box.shape)
   scene.remove(box.mesh)
+  scene.remove(box.line)
   disposeObject(box.mesh)
+  disposeObject(box.line)
   createBox(box)
   // Rescale the old outline radially when only the size/text changed; a shape
   // change must keep the new outline createBox() just derived.
@@ -330,6 +284,7 @@ export const rebuildBox = box => {
     updateBox(box)
   }
   scene.add(box.mesh)
+  scene.add(box.line)
   updateLayers()
 }
 

@@ -2,8 +2,9 @@
 // corner/edge resize (free 2-axis), a rotate handle and a link handle.
 // Handles are DOM overlays positioned by projecting the box's geodesic
 // corners each frame; dragging them edits the box in its local tangent frame.
-import { Mesh, Vector3 } from 'three'
-import { createRibbonGeometry, fillRibbon } from './ribbon'
+import { Mesh } from './gl/mesh'
+import { gl } from './gl/renderer'
+import { createRibbon, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { boxes } from './objects'
 import { camera, getMode, raycaster, render, scene } from './render'
@@ -32,10 +33,10 @@ const norm = a => {
 }
 
 const project = p => {
-  const v = new Vector3(p[0], p[1], p[2]).project(camera)
+  const v = camera.project(p)
   return [
-    ((v.x + 1) / 2) * window.innerWidth,
-    ((1 - v.y) / 2) * window.innerHeight,
+    ((v[0] + 1) / 2) * window.innerWidth,
+    ((1 - v[1]) / 2) * window.innerHeight,
   ]
 }
 
@@ -64,12 +65,13 @@ const ensurePreview = () => {
     return preview
   }
   // One segment with round caps at both ends.
-  const geometry = createRibbonGeometry({
+  const geometry = createRibbon({
     samples: 2,
     closed: false,
     fans: [0, 1],
   })
-  preview = new Mesh(geometry, createStrokeMaterial(selectionColor))
+  preview = new Mesh(gl, geometry)
+  preview.material = createStrokeMaterial(selectionColor)
   preview.visible = false
   preview.renderOrder = 3
   scene.add(preview)
@@ -78,14 +80,11 @@ const ensurePreview = () => {
 
 const updatePreview = (from, x, y) => {
   const line = ensurePreview()
-  const p = new Vector3(
-    (2 * x) / window.innerWidth - 1,
-    1 - (2 * y) / window.innerHeight
-  )
+  const p = [(2 * x) / window.innerWidth - 1, 1 - (2 * y) / window.innerHeight]
   raycaster.setFromCamera(p, camera)
   const hit = surfaceAtRay(raycaster.ray)
-  const target = hit ? new Vector3(...hit) : new Vector3(...from)
-  fillRibbon(line.geometry, [from, [target.x, target.y, target.z]], {
+  const target = hit ?? from
+  fillRibbon(line, [from, target], {
     halfWidth: getLineWidth() / 2,
     closed: false,
     fanIndices: [0, 1],
@@ -229,10 +228,10 @@ const onDragEnd = event => {
   const { type, box } = drag
   unpinBoxes()
   if (type === 'link') {
-    const p = new Vector3(
+    const p = [
       (2 * event.clientX) / window.innerWidth - 1,
-      1 - (2 * event.clientY) / window.innerHeight
-    )
+      1 - (2 * event.clientY) / window.innerHeight,
+    ]
     raycaster.setFromCamera(p, camera)
     const hits = raycaster.intersectObjects(
       boxes.map(b => b.mesh),

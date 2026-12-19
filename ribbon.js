@@ -1,14 +1,13 @@
 // Stroke ribbons: the geometry behind links, box borders and drag previews.
 //
-// Line2 expands each segment into a screen-space quad, which collapses and
-// breaks up where a segment is heavily foreshortened (oblique camera angles)
-// and leaves notches at corners once the width grows. A ribbon instead hugs
-// the surface: the centreline is offset by ±halfWidth along the in-surface
-// perpendicular (the surface normal crossed with the tangent), and sharp
-// corners / open ends get a triangle fan of radius halfWidth, so the union is
-// exactly the round-joined stroke. Width is in world units, so it scales with
-// zoom like the geometry it outlines.
-import { BufferGeometry, BufferAttribute, StreamDrawUsage } from 'three'
+// A ribbon hugs the surface: the centreline is offset by ±halfWidth along the
+// in-surface perpendicular (the surface normal crossed with the tangent), and
+// sharp corners / open ends get a triangle fan of radius halfWidth, so the
+// union is exactly the round-joined stroke. Width is in world units, so it
+// scales with zoom like the geometry it outlines.
+//
+// createRibbon() returns plain { positions, index } data the caller wraps in a
+// gl Mesh; fillRibbon() rewrites the mesh's positions in place.
 import { surfaceNormal } from './math'
 
 const FAN_SEGMENTS = 12
@@ -25,8 +24,8 @@ const norm = v => {
 }
 
 // Topology is fixed per object (sample count, closed/open, fan positions), so
-// the index buffer is built once and only positions change on update.
-export const createRibbonGeometry = ({ samples, closed, fans }) => {
+// the index is built once and only positions change on update.
+export const createRibbon = ({ samples, closed, fans }) => {
   const vertexCount = 4 * samples + fans.length * (FAN_SEGMENTS + 1)
   const index = []
   const quad = (a, b, c, d) => index.push(a, b, c, c, b, d)
@@ -44,27 +43,14 @@ export const createRibbonGeometry = ({ samples, closed, fans }) => {
     }
   })
 
-  const geometry = new BufferGeometry()
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array(3 * vertexCount), 3).setUsage(
-      StreamDrawUsage
-    )
-  )
-  geometry.setIndex(index)
-  geometry.setDrawRange(0, index.length)
-  return geometry
+  return { positions: new Float32Array(3 * vertexCount), index }
 }
 
 // Rewrite the ribbon positions for `points` (length === samples). `closed`
 // loops the band; open polylines keep their ends. Corners and open ends get
 // the fans at `fanIndices`, which round the joins at any width.
-export const fillRibbon = (
-  geometry,
-  points,
-  { halfWidth, closed, fanIndices }
-) => {
-  const positions = geometry.attributes.position.array
+export const fillRibbon = (mesh, points, { halfWidth, closed, fanIndices }) => {
+  const positions = mesh.positionArray
   const count = points.length
   const tangentAt = i => {
     const prev = points[(i - 1 + count) % count]
@@ -141,7 +127,5 @@ export const fillRibbon = (
     }
   })
 
-  geometry.attributes.position.needsUpdate = true
-  geometry.computeBoundingBox()
-  geometry.computeBoundingSphere()
+  mesh.setPositions(positions)
 }

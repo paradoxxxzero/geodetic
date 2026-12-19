@@ -1,74 +1,68 @@
 import {
-  Box3,
-  Color,
-  PerspectiveCamera,
-  Raycaster,
-  Scene,
-  Sphere,
-  Vector3,
-  WebGLRenderer,
-  Fog,
-} from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
+  initGL,
+  resize as resizeGL,
+  setClearColor,
+  setFog as setFogGL,
+  drawScene,
+  scene,
+  canvas,
+  fog,
+} from './gl/renderer'
+import { Camera, OrbitControls } from './gl/camera'
+import { Raycaster } from './gl/raycast'
+import { boundsOf } from './gl/math'
+import { hexToRgb } from './gl/color'
 
 import { createBox, updateBox, updateLayers } from './box'
 import { createLink, updateLink } from './link'
 import { boxes, links } from './objects'
 import './style.css'
-import { createSurface, updateSurface, surface } from './surface'
+import {
+  createSurface,
+  updateSurface,
+  surface,
+  applySurfaceColors,
+} from './surface'
 import { xy, chartOf } from './math'
 import { outlinePoints } from './shapes'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme } from './theme'
 
-export let renderer, camera, scene, raycaster, controls
+export { scene }
+
+export let camera, raycaster, controls
 
 export const initialize3d = () => {
-  renderer = new WebGLRenderer({
-    antialias: true,
-  })
+  const canvasElement = document.createElement('canvas')
+  canvasElement.id = 'c3d'
+  document.body.appendChild(canvasElement)
+  initGL(canvasElement)
+  resizeGL(window.innerWidth, window.innerHeight, window.devicePixelRatio)
 
-  renderer.setPixelRatio(window.devicePixelRatio)
-  renderer.setSize(window.innerWidth, window.innerHeight)
-
-  renderer.domElement.id = 'c3d'
-  document.body.appendChild(renderer.domElement)
-
-  camera = new PerspectiveCamera(
-    90,
-    window.innerWidth / window.innerHeight,
-    0.01,
-    1000
-  )
-  camera.position.set(0, 0, -0.99)
-  camera.up.set(0, 1, 0)
-  camera.lookAt(0, 0, 10)
+  camera = new Camera(90, window.innerWidth / window.innerHeight, 0.01, 1000)
+  camera.position = [0, 0, -0.99]
+  camera.up = [0, 1, 0]
+  camera.target = [0, 0, 0]
   camera.zoom = Math.min(1, window.innerWidth / window.innerHeight)
-  camera.updateProjectionMatrix()
+  camera.updateMatrices()
 
   raycaster = new Raycaster()
-  raycaster.params.Line.threshold = 0.02
 
-  scene = new Scene()
-  // Fog is opt-in: toggled with "f". Leaving it null is the crisp default.
-  scene.fog = null
-
-  // The backdrop shades itself with a headlight at the camera (see
-  // surface.js), so the scene needs no light rig of its own.
-  scene.add(camera)
-
-  controls = new OrbitControls(camera, renderer.domElement)
-  controls.target.set(0, 0, 0)
+  controls = new OrbitControls(camera, canvasElement)
+  controls.target = [0, 0, 0]
   controls.minDistance = 0
   controls.maxDistance = 100
-  controls.addEventListener('change', () => renderer.render(scene, camera))
+  // Draw-only: orbiting changes the camera, not the geometry, and this fires
+  // during initialize3d() before set() has built any meshes.
+  controls.addEventListener('change', () => drawScene(camera))
   controls.update()
 }
 
-const fog = new Fog(0xffffff, 0.1, 40)
-
+// Fog is opt-in: toggled with "f". The crisp default is no fog. `scene.fog`
+// doubles as the enabled marker that the state snapshot reads.
 export const setFog = enabled => {
   scene.fog = enabled ? fog : null
+  setFogGL(enabled, hexToRgb(canvasColors[canvasTheme].background), 0.1, 40)
 }
 
 export const toggleFog = () => {
@@ -81,20 +75,16 @@ export const onThemeChange = listener => {
   themeListener = listener
 }
 
-// Push the canvas palette into the scene background, clear colour, fog and the
-// backdrop uniforms. No label rebuild: that is the theme listener's job, and
-// scene rebuilds (set/reset) must not re-rasterise text they just created.
+// Push the canvas palette into the clear colour, fog and the backdrop uniforms.
+// No label rebuild: that is the theme listener's job, and scene rebuilds
+// (set/reset) must not re-rasterise text they just created.
 export const applyCanvasColors = () => {
   const colors = canvasColors[canvasTheme]
-  scene.background = new Color(colors.background)
-  renderer.setClearColor(new Color(colors.background), 1)
-  fog.color.setHex(colors.background)
-  if (surface) {
-    // The backdrop draws both the sheet and the grid; both colours live in
-    // its shader uniforms now that the grid is not a separate object.
-    surface.material.uniforms.uSurfaceColor.value.setHex(colors.surface)
-    surface.material.uniforms.uGridColor.value.setHex(colors.grid)
-  }
+  setClearColor(hexToRgb(colors.background))
+  fog.color = hexToRgb(colors.background)
+  // The backdrop draws both the sheet and the grid; both colours live in its
+  // material now that the grid is not a separate object.
+  applySurfaceColors()
 }
 
 export const applyCanvasTheme = () => {
@@ -190,7 +180,7 @@ export const onSelectionChange = listener => {
 
 export const render = () => {
   update()
-  renderer.render(scene, camera)
+  drawScene(camera)
   selectionListener?.()
 }
 
@@ -205,13 +195,13 @@ export const set = () => {
   scene.add(surface)
   boxes.forEach(box => {
     createBox(box)
-    // The border is a child of the mesh; adding it separately would reparent it.
     scene.add(box.mesh)
+    scene.add(box.line)
   })
 
   links.forEach(link => {
+    // createLink() adds the ribbon, label and (lazily) arrowheads to the scene.
     createLink(link)
-    scene.add(link.line)
   })
   // Colours only: createLink() just rasterised the labels with the current
   // theme, so rebuilding them here would double the text work.
@@ -226,18 +216,19 @@ export const clearScene = () => {
   }
   boxes.forEach(box => {
     scene.remove(box.mesh)
+    scene.remove(box.line)
     disposeObject(box.mesh)
+    disposeObject(box.line)
   })
   links.forEach(link => {
     scene.remove(link.line)
     disposeObject(link.line)
-    // Arrowhead geometries are shared from the arrow.js cache; release only
-    // the per-mesh material.
+    // Arrowhead meshes own their baked buffers; release them whole.
     for (const key of ['headMesh', 'tailMesh']) {
       const mesh = link[key]
       if (mesh) {
         scene.remove(mesh)
-        mesh.material.dispose()
+        mesh.dispose()
         link[key] = null
       }
     }
@@ -285,7 +276,7 @@ export const setMode = next => {
   mode = next
   controls.enabled = next === 'nav'
   controls.enableZoom = next === 'nav'
-  renderer.domElement.style.cursor = next === 'nav' ? 'grab' : ''
+  canvas.style.cursor = next === 'nav' ? 'grab' : ''
   render()
   // Let the toolbar/help reflect the new mode without importing the UI here.
   window.dispatchEvent(new Event('geodetic:mode'))
@@ -296,12 +287,11 @@ export const setMode = next => {
 export const toggleNavigate = () => setMode(mode === 'nav' ? 'edit' : 'nav')
 
 export const resetCamera = () => {
-  camera.position.set(0, 0, -0.99)
-  camera.up.set(0, 1, 0)
-  camera.lookAt(0, 0, 10)
+  camera.position = [0, 0, -0.99]
+  camera.up = [0, 1, 0]
   camera.zoom = Math.min(1, camera.aspect)
-  camera.updateProjectionMatrix()
-  controls.target.set(0, 0, 0)
+  camera.target = [0, 0, 0]
+  controls.target = [0, 0, 0]
   controls.update()
   render()
 }
@@ -317,18 +307,16 @@ export const fitView = () => {
     resetCamera()
     return
   }
-  const bounds = new Box3()
-  points.forEach(point => bounds.expandByPoint(new Vector3(...point)))
-  const center = bounds.getCenter(new Vector3())
-  const radius = bounds.getBoundingSphere(new Sphere()).radius
+  const bounds = boundsOf(points)
+  const center = bounds.center
+  const radius = bounds.radius
   const halfFov = (camera.fov * Math.PI) / 360
   const distance = (radius / Math.tan(halfFov)) * 1.15 + 0.5
-  camera.position.set(center.x, center.y, center.z - distance)
-  camera.up.set(0, 1, 0)
-  camera.lookAt(center)
+  camera.position = [center[0], center[1], center[2] - distance]
+  camera.up = [0, 1, 0]
+  camera.target = center
   camera.zoom = 1
-  camera.updateProjectionMatrix()
-  controls.target.copy(center)
+  controls.target = center
   controls.update()
   render()
 }

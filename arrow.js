@@ -8,7 +8,6 @@
 // back from the box centre, the distance to the box boundary is found by
 // intersecting a ray with the box's projected quadrilateral, which is what
 // keeps the arrowhead from being painted over by the box it points at.
-import { BufferGeometry, BufferAttribute } from 'three'
 import { cross, dot, surfaceNormal, curve } from './math'
 
 export const ARROW_STYLES = [
@@ -24,16 +23,9 @@ export const arrowStyle = value =>
   ARROW_STYLES.some(style => style.value === value) ? value : 'none'
 
 // --- unit geometries (tip at origin, +x = pointing direction) --------------
-
-const quad = (positions, indices) => {
-  const geometry = new BufferGeometry()
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array(positions), 3)
-  )
-  geometry.setIndex(indices)
-  return geometry
-}
+// Each style is plain { positions, indices } data; link.js wraps the vertices
+// in a gl Mesh and bakes the placement transform into them (the unit geometry
+// itself is shared and never uploaded).
 
 // A thick stroke along one 2D segment, used for the open (outline) head.
 const stroke = (out, indices, ax, ay, bx, by, thickness) => {
@@ -50,19 +42,22 @@ const stroke = (out, indices, ax, ay, bx, by, thickness) => {
 
 const buildGeometry = style => {
   if (style === 'arrow') {
-    return quad([0, 0, 0, -1, 0.5, 0, -1, -0.5, 0], [0, 1, 2])
+    return {
+      positions: [0, 0, 0, -1, 0.5, 0, -1, -0.5, 0],
+      indices: [0, 1, 2],
+    }
   }
   if (style === 'diamond') {
-    return quad(
-      [0, 0, 0, -0.5, 0.5, 0, -1, 0, 0, -0.5, -0.5, 0],
-      [0, 1, 2, 0, 2, 3]
-    )
+    return {
+      positions: [0, 0, 0, -0.5, 0.5, 0, -1, 0, 0, -0.5, -0.5, 0],
+      indices: [0, 1, 2, 0, 2, 3],
+    }
   }
   if (style === 'box') {
-    return quad(
-      [-1, -0.5, 0, -1, 0.5, 0, 0, 0.5, 0, 0, -0.5, 0],
-      [0, 1, 2, 0, 2, 3]
-    )
+    return {
+      positions: [-1, -0.5, 0, -1, 0.5, 0, 0, 0.5, 0, 0, -0.5, 0],
+      indices: [0, 1, 2, 0, 2, 3],
+    }
   }
   if (style === 'dot') {
     const positions = [-0.5, 0, 0]
@@ -75,7 +70,7 @@ const buildGeometry = style => {
     for (let i = 1; i <= segments; i++) {
       indices.push(0, i, i + 1)
     }
-    return quad(positions, indices)
+    return { positions, indices }
   }
   if (style === 'open') {
     const positions = []
@@ -83,17 +78,17 @@ const buildGeometry = style => {
     const t = 0.16
     stroke(positions, indices, 0, 0, -1, 0.5, t)
     stroke(positions, indices, 0, 0, -1, -0.5, t)
-    return quad(positions, indices)
+    return { positions, indices }
   }
   return null
 }
 
-const geometryCache = new Map()
-export const arrowGeometry = style => {
-  if (!geometryCache.has(style)) {
-    geometryCache.set(style, buildGeometry(style))
+const unitCache = new Map()
+export const arrowUnit = style => {
+  if (!unitCache.has(style)) {
+    unitCache.set(style, buildGeometry(style))
   }
-  return geometryCache.get(style)
+  return unitCache.get(style)
 }
 
 // Arrowhead size tracks the stroke width so heads stay proportional to the

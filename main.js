@@ -4,11 +4,11 @@ import {
   camera,
   initialize3d,
   render,
-  renderer,
   set,
   applyCanvasTheme,
   onThemeChange,
 } from './render'
+import { resize } from './gl/renderer'
 import { rebuildLinkLabels } from './link'
 import { initTheme } from './theme'
 import { loadSaved } from './history'
@@ -42,8 +42,8 @@ const size = () => {
   camera.aspect = width / height
   // Fit the whole disk on portrait screens.
   camera.zoom = Math.min(1, width / height)
-  camera.updateProjectionMatrix()
-  renderer.setSize(width, height)
+  camera.updateMatrices()
+  resize(width, height, window.devicePixelRatio)
   render()
 }
 

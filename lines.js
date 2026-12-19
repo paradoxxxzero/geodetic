@@ -1,9 +1,9 @@
 // Stroke state and material factory shared by links, box borders and the
 // drag previews. Strokes are world-space ribbons (see ribbon.js), so the
 // width is in world units and scales with zoom like the geometry it
-// outlines; the material is a plain unlit mesh material drawn above the
-// backdrop in the transparent pass.
-import { Color, DoubleSide, MeshBasicMaterial } from 'three'
+// outlines; the material is a plain unlit solid drawn above the backdrop in
+// the transparent pass.
+import { hexToRgb } from './gl/color'
 
 // World units per stroke half-width... the slider sets the full width; the
 // default reads as a few pixels at the default camera distance.
@@ -15,12 +15,9 @@ export const setLineWidth = value => {
 }
 export const getLineWidth = () => lineWidth
 
-export const createStrokeMaterial = (color, options = {}) =>
-  new MeshBasicMaterial({
-    color: new Color(color),
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    side: DoubleSide,
-    ...options,
-  })
+// A solid-colour material. `color` is a hex number/string (used as-is, sRGB);
+// `options.opacity` sets the alpha.
+export const createStrokeMaterial = (color, options = {}) => ({
+  type: 'solid',
+  color: [...hexToRgb(color), options.opacity ?? 1],
+})
