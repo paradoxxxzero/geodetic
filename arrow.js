@@ -8,7 +8,7 @@
 // back from the box centre, the distance to the box boundary is found by
 // intersecting a ray with the box's projected quadrilateral, which is what
 // keeps the arrowhead from being painted over by the box it points at.
-import { cross, dot, surfaceNormal, curve } from './math'
+import { cross, surfaceNormal, curve } from './math'
 import { pointInPolygon } from './shapes'
 
 export const ARROW_STYLES = [
@@ -110,6 +110,11 @@ const norm = v => {
   const len = Math.hypot(v[0], v[1], v[2]) || 1
   return [v[0] / len, v[1] / len, v[2] / len]
 }
+// Plain Euclidean dot: the projection basis below is built from Euclidean
+// crosses, so the basis vectors are Euclidean-orthonormal. math.dot is the
+// surface metric (curvature-weighted 2D term plus z term), which collapses to
+// the z term alone at k=0 and would flatten the projection to a point.
+const edot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 // The polygon an arrowhead's exit is tested against: the box's rendered border
 // loop. Non-rect shapes draw their border as the subdivided outline
@@ -167,8 +172,8 @@ export const arrowPlacement = (geodesic, box, fromStart, gap) => {
   const u = norm(cross(normal, ref))
   const v = cross(normal, u)
   const project = point => [
-    dot(sub(point, center), u),
-    dot(sub(point, center), v),
+    edot(sub(point, center), u),
+    edot(sub(point, center), v),
   ]
   const quad = boundaryPolygon(box).map(project)
 
