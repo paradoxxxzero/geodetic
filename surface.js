@@ -1,6 +1,6 @@
 import { Mesh } from './gl/mesh'
 import { gl } from './gl/renderer'
-import { hexToRgb } from './gl/color'
+import { hexToRgb, srgbToLinearRgb } from './gl/color'
 import { curvature, xy, chartExtent } from './math'
 import { canvasColors, canvasTheme } from './theme'
 
@@ -51,13 +51,15 @@ const LIGHT_DECAY = 0.35
 const chartScale = c => (c > 1 ? Math.sqrt(c) : 1)
 
 // The backdrop material: uniform state plus the setter the renderer calls each
-// draw. Colours are sRGB (the shader passes them through, see gl/shaders.js).
+// draw. Palette hexes are sRGB; they are decoded to linear here so the headlight
+// term multiplies them in linear space (as the former Three.js ShaderMaterial
+// did), and the linear-shaded result is written straight to the framebuffer.
 const makeMaterial = () => {
   const colors = canvasColors[canvasTheme]
   return {
     type: 'surface',
-    surfaceColor: hexToRgb(colors.surface),
-    gridColor: hexToRgb(colors.grid),
+    surfaceColor: srgbToLinearRgb(hexToRgb(colors.surface)),
+    gridColor: srgbToLinearRgb(hexToRgb(colors.grid)),
     opacity: 0,
     gridEnabled: 0,
     gridSpacing,
@@ -195,8 +197,8 @@ export const applySurfaceColors = () => {
     return
   }
   const colors = canvasColors[canvasTheme]
-  surface.material.surfaceColor = hexToRgb(colors.surface)
-  surface.material.gridColor = hexToRgb(colors.grid)
+  surface.material.surfaceColor = srgbToLinearRgb(hexToRgb(colors.surface))
+  surface.material.gridColor = srgbToLinearRgb(hexToRgb(colors.grid))
 }
 
 export const setSurfaceShading = enabled => {
