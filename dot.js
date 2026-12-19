@@ -100,6 +100,11 @@ export const toDot = () => {
       if (box.shape && box.shape !== 'box') {
         attrs.push(`shape = ${box.shape}`)
       }
+      // Only a non-default size travels; Graphviz measures it in points, so
+      // convert back from our px raster size (256 px <-> 14 pt).
+      if (box.fontSize && box.fontSize !== 256) {
+        attrs.push(`fontsize = ${fmt((box.fontSize * 14) / 256)}`)
+      }
       attrs.push(`color = ${dotQuote(toHex(box.color))}`)
       const [x, y] = chartOf(box.center)
       attrs.push(`pos = ${dotQuote(`${fmt(x)},${fmt(y)}`)}`)
@@ -203,7 +208,15 @@ const tokenize = text => {
       while (i < n && text[i] !== '"') {
         if (text[i] === '\\' && i + 1 < n) {
           const esc = text[i + 1]
-          value += esc === 'n' ? '\n' : esc === 't' ? '\t' : esc
+          // \n is a newline; \l and \r are Graphviz line-alignment escapes that
+          // also start a new line (our labels are single-line for now, but this
+          // at least keeps the text from being corrupted into a stray l/r).
+          value +=
+            esc === 'n' || esc === 'l' || esc === 'r'
+              ? '\n'
+              : esc === 't'
+                ? '\t'
+                : esc
           i += 2
         } else {
           value += text[i]
@@ -258,51 +271,175 @@ const tokenize = text => {
   return tokens
 }
 
-// A handful of the X11 colours graphviz likes to emit; anything else falls
-// back to the default ink.
+// The CSS/X11 named colours graphviz accepts, plus the grey spellings it
+// likes to emit. Anything unrecognised falls back to the default ink.
 const NAMED_COLORS = {
-  black: '#000000',
-  white: '#ffffff',
-  red: '#ff0000',
-  green: '#008000',
-  blue: '#0000ff',
-  yellow: '#ffff00',
-  cyan: '#00ffff',
+  aliceblue: '#f0f8ff',
+  antiquewhite: '#faebd7',
   aqua: '#00ffff',
-  magenta: '#ff00ff',
-  fuchsia: '#ff00ff',
-  orange: '#ffa500',
-  purple: '#800080',
-  pink: '#ffc0cb',
+  aquamarine: '#7fffd4',
+  azure: '#f0ffff',
+  beige: '#f5f5dc',
+  bisque: '#ffe4c4',
+  black: '#000000',
+  blanchedalmond: '#ffebcd',
+  blue: '#0000ff',
+  blueviolet: '#8a2be2',
   brown: '#a52a2a',
-  gray: '#808080',
-  grey: '#808080',
-  lightblue: '#add8e6',
-  lightgreen: '#90ee90',
-  lightgray: '#d3d3d3',
-  lightgrey: '#d3d3d3',
+  burlywood: '#deb887',
+  cadetblue: '#5f9ea0',
+  chartreuse: '#7fff00',
+  chocolate: '#d2691e',
+  coral: '#ff7f50',
+  cornflowerblue: '#6495ed',
+  cornsilk: '#fff8dc',
+  crimson: '#dc143c',
+  cyan: '#00ffff',
   darkblue: '#00008b',
-  darkgreen: '#006400',
-  darkred: '#8b0000',
+  darkcyan: '#008b8b',
+  darkgoldenrod: '#b8860b',
   darkgray: '#a9a9a9',
   darkgrey: '#a9a9a9',
+  darkgreen: '#006400',
+  darkkhaki: '#bdb76b',
+  darkmagenta: '#8b008b',
+  darkolivegreen: '#556b2f',
+  darkorange: '#ff8c00',
+  darkorchid: '#9932cc',
+  darkred: '#8b0000',
+  darksalmon: '#e9967a',
+  darkseagreen: '#8fbc8f',
+  darkslateblue: '#483d8b',
+  darkslategray: '#2f4f4f',
+  darkslategrey: '#2f4f4f',
+  darkturquoise: '#00ced1',
+  darkviolet: '#9400d3',
+  deeppink: '#ff1493',
+  deepskyblue: '#00bfff',
+  dimgray: '#696969',
+  dimgrey: '#696969',
+  dodgerblue: '#1e90ff',
+  firebrick: '#b22222',
+  floralwhite: '#fffaf0',
+  forestgreen: '#228b22',
+  fuchsia: '#ff00ff',
+  gainsboro: '#dcdcdc',
+  ghostwhite: '#f8f8ff',
   gold: '#ffd700',
-  silver: '#c0c0c0',
-  teal: '#008080',
-  navy: '#000080',
-  olive: '#808000',
-  maroon: '#800000',
-  lime: '#00ff00',
+  goldenrod: '#daa520',
+  gray: '#808080',
+  grey: '#808080',
+  green: '#008000',
+  greenyellow: '#adff2f',
+  honeydew: '#f0fff0',
+  hotpink: '#ff69b4',
+  indianred: '#cd5c5c',
   indigo: '#4b0082',
-  violet: '#ee82ee',
-  coral: '#ff7f50',
-  salmon: '#fa8072',
+  ivory: '#fffff0',
   khaki: '#f0e68c',
   lavender: '#e6e6fa',
-  turquoise: '#40e0d0',
+  lavenderblush: '#fff0f5',
+  lawngreen: '#7cfc00',
+  lemonchiffon: '#fffacd',
+  lightblue: '#add8e6',
+  lightcoral: '#f08080',
+  lightcyan: '#e0ffff',
+  lightgoldenrodyellow: '#fafad2',
+  lightgray: '#d3d3d3',
+  lightgrey: '#d3d3d3',
+  lightgreen: '#90ee90',
+  lightpink: '#ffb6c1',
+  lightsalmon: '#ffa07a',
+  lightseagreen: '#20b2aa',
+  lightskyblue: '#87cefa',
+  lightslategray: '#778899',
+  lightslategrey: '#778899',
+  lightsteelblue: '#b0c4de',
+  lightyellow: '#ffffe0',
+  lime: '#00ff00',
+  limegreen: '#32cd32',
+  linen: '#faf0e6',
+  magenta: '#ff00ff',
+  maroon: '#800000',
+  mediumaquamarine: '#66cdaa',
+  mediumblue: '#0000cd',
+  mediumorchid: '#ba55d3',
+  mediumpurple: '#9370db',
+  mediumseagreen: '#3cb371',
+  mediumslateblue: '#7b68ee',
+  mediumspringgreen: '#00fa9a',
+  mediumturquoise: '#48d1cc',
+  mediumvioletred: '#c71585',
+  midnightblue: '#191970',
+  mintcream: '#f5fffa',
+  mistyrose: '#ffe4e1',
+  moccasin: '#ffe4b5',
+  navajowhite: '#ffdead',
+  navy: '#000080',
+  oldlace: '#fdf5e6',
+  olive: '#808000',
+  olivedrab: '#6b8e23',
+  orange: '#ffa500',
+  orangered: '#ff4500',
   orchid: '#da70d6',
+  palegoldenrod: '#eee8aa',
+  palegreen: '#98fb98',
+  paleturquoise: '#afeeee',
+  palevioletred: '#db7093',
+  papayawhip: '#ffefd5',
+  peachpuff: '#ffdab9',
+  peru: '#cd853f',
+  pink: '#ffc0cb',
   plum: '#dda0dd',
+  powderblue: '#b0e0e6',
+  purple: '#800080',
+  rebeccapurple: '#663399',
+  red: '#ff0000',
+  rosybrown: '#bc8f8f',
+  royalblue: '#4169e1',
+  saddlebrown: '#8b4513',
+  salmon: '#fa8072',
+  sandybrown: '#f4a460',
+  seagreen: '#2e8b57',
+  seashell: '#fff5ee',
+  sienna: '#a0522d',
+  silver: '#c0c0c0',
+  skyblue: '#87ceeb',
+  slateblue: '#6a5acd',
+  slategray: '#708090',
+  slategrey: '#708090',
+  snow: '#fffafa',
+  springgreen: '#00ff7f',
+  steelblue: '#4682b4',
   tan: '#d2b48c',
+  teal: '#008080',
+  thistle: '#d8bfd8',
+  tomato: '#ff6347',
+  turquoise: '#40e0d0',
+  violet: '#ee82ee',
+  wheat: '#f5deb3',
+  white: '#ffffff',
+  whitesmoke: '#f5f5f5',
+  yellow: '#ffff00',
+  yellowgreen: '#9acd32',
+}
+
+// Graphviz also accepts HSV triples ("h s v", each in 0..1).
+const hsvToRgb = (h, s, v) => {
+  const i = Math.floor(h * 6)
+  const f = h * 6 - i
+  const p = v * (1 - s)
+  const q = v * (1 - f * s)
+  const t = v * (1 - (1 - f) * s)
+  const rgb = [
+    [v, t, p],
+    [q, v, p],
+    [p, v, t],
+    [p, q, v],
+    [t, p, v],
+    [v, p, q],
+  ][i % 6]
+  return rgb
 }
 
 const parseColor = value => {
@@ -323,6 +460,11 @@ const parseColor = value => {
   if (NAMED_COLORS[v]) {
     return parseColor(NAMED_COLORS[v])
   }
+  const hsv = v.split(/\s+/).map(Number)
+  if (hsv.length === 3 && hsv.every(Number.isFinite)) {
+    const [h, s, val] = hsv.map(x => Math.min(1, Math.max(0, x)))
+    return hsvToRgb(h, s, val)
+  }
   return null
 }
 
@@ -333,6 +475,40 @@ const parsePos = value => {
   const [x, y] = value.split(',').map(part => Number(part.trim()))
   return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null
 }
+
+// Graphviz font sizes are in points (default 14); our fontSize is the texture
+// rasterisation size in px (default 256). Anchor the Graphviz default to ours
+// and scale linearly, clamped to the range the editor allows (32..1024).
+const parseFontSize = value => {
+  const pt = typeof value === 'string' ? parseFloat(value) : Number(value)
+  if (!Number.isFinite(pt) || pt <= 0) {
+    return 256
+  }
+  return Math.max(32, Math.min(1024, Math.round((pt * 256) / 14)))
+}
+
+// HTML-like labels (<b>…</b>, <table>…) cannot map onto a box's single line of
+// text; reduce them to their text (decoding the basic entities) so the label
+// stays readable instead of showing raw markup.
+const stripHtml = value => {
+  const text = String(value)
+  if (!text.includes('<')) {
+    return text
+  }
+  return text
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .trim()
+}
+
+// The visible text of a node/edge label.
+const labelText = value =>
+  value === undefined || value === null ? '' : stripHtml(value)
 
 // Nodes without a pos land on a centred grid in chart units.
 const gridPosition = (index, count) => {
@@ -358,13 +534,38 @@ const parseDot = text => {
   const edges = []
   let nodeDefaults = {}
   let edgeDefaults = {}
+  let graphDefaults = {}
+
+  // `graph [ … ]` sets graph-level attributes; most of them (a title, a
+  // background) have no node/edge meaning, so they are kept out of the
+  // fallback that graph defaults provide to nodes and edges.
+  const GRAPH_ONLY = new Set(['label', 'bgcolor', 'URL', 'tooltip', 'ID'])
+  const inheritable = attrs =>
+    Object.fromEntries(
+      Object.entries(attrs).filter(([k]) => !GRAPH_ONLY.has(k))
+    )
+
+  // Node ids may carry :port or :compass-point suffixes (a:n, a:port, a:p:ne).
+  // A colon only ever introduces a port, so strip it wherever a node id is
+  // read; otherwise the ':' would break edge parsing (a:n -> b:s is a -> b).
+  const stripPort = () => {
+    while (at(':')) {
+      advance()
+      if (peek() && peek().type === 'id') {
+        advance()
+      }
+    }
+  }
 
   const ensureNode = id => {
     if (!nodeIndex.has(id)) {
       nodeIndex.set(id, nodes.length)
-      // Nodes first seen inside an edge statement still inherit the node
-      // defaults declared so far.
-      nodes.push({ id, attrs: { ...nodeDefaults } })
+      // Nodes first seen inside an edge statement still inherit the graph and
+      // node defaults declared so far.
+      nodes.push({
+        id,
+        attrs: { ...inheritable(graphDefaults), ...nodeDefaults },
+      })
     }
     return nodeIndex.get(id)
   }
@@ -374,6 +575,7 @@ const parseDot = text => {
     if (!token || token.type !== 'id') {
       throw new Error('Expected a DOT identifier')
     }
+    stripPort()
     return token.value
   }
 
@@ -425,7 +627,7 @@ const parseDot = text => {
         source,
         target,
         op,
-        attrs: { ...edgeDefaults, ...attrs },
+        attrs: { ...inheritable(graphDefaults), ...edgeDefaults, ...attrs },
       })
       source = target
     }
@@ -451,6 +653,8 @@ const parseDot = text => {
         nodeDefaults = { ...nodeDefaults, ...attrs }
       } else if (scope === 'edge') {
         edgeDefaults = { ...edgeDefaults, ...attrs }
+      } else if (scope === 'graph') {
+        graphDefaults = { ...graphDefaults, ...attrs }
       }
       return
     }
@@ -478,6 +682,7 @@ const parseDot = text => {
     }
     if (peek() && peek().type === 'id') {
       const firstId = advance().value
+      stripPort()
       if (at('->') || at('--')) {
         parseEdgeStmt(firstId)
         return
@@ -528,11 +733,16 @@ export const fromDot = text => {
   const boxesData = nodes.map((node, i) => {
     indexById.set(node.id, i)
     const chart = parsePos(node.attrs.pos) ?? gridPosition(i, nodes.length)
+    // Graphviz separates the border (color) from the fill (fillcolor, only
+    // meaningful with style=filled). A box has a single face colour, so use the
+    // fill when the node is filled and fall back to the border colour.
+    const filled = /filled/.test(String(node.attrs.style ?? ''))
+    const fill = filled ? parseColor(node.attrs.fillcolor) : null
     return {
-      text: String(node.attrs.label ?? node.id),
+      text: labelText(node.attrs.label ?? node.id),
       center: xy(chart),
-      color: parseColor(node.attrs.color) ?? [0.5, 0.5, 0.5],
-      fontSize: 256,
+      color: fill ?? parseColor(node.attrs.color) ?? [0.5, 0.5, 0.5],
+      fontSize: parseFontSize(node.attrs.fontsize),
       // Graphviz shape names map onto the supported set; unknown shapes
       // (records, composites, …) fall back to a plain box.
       shape: DOT_SHAPE_FROM[node.attrs.shape] ?? 'box',
@@ -565,7 +775,7 @@ export const fromDot = text => {
         color: parseColor(edge.attrs.color) ?? null,
         head,
         tail,
-        label: String(edge.attrs.label ?? ''),
+        label: labelText(edge.attrs.label ?? ''),
       }
     })
     .filter(Boolean)

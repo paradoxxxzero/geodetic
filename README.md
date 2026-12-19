@@ -150,7 +150,11 @@ same curvature lands every box back where it was; a DOT file without positions
 lays the nodes out on a centred grid. The parser covers the constructs real DOT
 files use — strict/digraph/graph headers, subgraphs, edge chains, attribute
 lists, default attributes and the three comment styles — so graphs produced by
-or for Graphviz load directly.
+or for Graphviz load directly. On import it also honours `fillcolor` with
+`style=filled` (a box has one face colour, so the fill wins over the border),
+`fontsize` (points, scaled to the editor's px range), the full CSS/X11 colour
+palette and HSV triples, `graph`/`node`/`edge` defaults, strips `:port`/`:compass`
+suffixes from edge endpoints and reduces HTML-like labels to their text.
 
 ## Code map
 
@@ -185,7 +189,9 @@ or for Graphviz load directly.
 - `force.js` — the on-surface force-directed layout: geodesic repulsion, link
   springs and centring, relaxed to equilibrium with the toolbar toggle
 - `state.js`, `history.js` — serialization, undo/redo, autosave and file IO
-- `dot.js` — Graphviz DOT serializer and a hand-rolled parser for import/export
+- `dot.js` — Graphviz DOT serializer and a hand-rolled parser for import/export;
+  the importer maps `fillcolor`/`style`, `fontsize`, the full colour palette +
+  HSV, defaults, ports and HTML-like labels onto the box/link model
 - `theme.js` — UI/canvas themes and independent toggles
 - `dialog.js` — in-page text prompt replacing `window.prompt`
 - `dispose.js` — releases GPU resources when objects are removed or rebuilt
