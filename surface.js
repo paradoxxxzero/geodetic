@@ -177,24 +177,50 @@ const makeMaterial = () => {
 // it morphs continuously hyperboloid (k<0) -> plane (k=0) -> sphere (k>0).
 // chartExtent() keeps the square patch inside the region where xy() is real and
 // large enough that the curved sheets still fill the camera's disk.
+//
+// For k>0 the chart only reaches the upper sheet (xy() returns z >= 0), so a
+// chart-sampled backdrop would be a half sphere and orbiting the camera would
+// expose the missing lower half. There the whole quadric is instead sampled as
+// a surface of revolution, which covers both sheets.
 export const createSurface = () => {
   const res = 100
-  const extent = chartExtent(curvature)
   const positions = new Float32Array(3 * res * res)
   const index = []
 
-  for (let i = 0; i < res; i++) {
-    for (let j = 0; j < res; j++) {
-      const u = ((i / (res - 1)) * 2 - 1) * extent
-      const v = ((j / (res - 1)) * 2 - 1) * extent
-      const [x, y, z] = xy([u, v])
-      const at = 3 * (i * res + j)
-      positions[at] = x
-      positions[at + 1] = y
-      positions[at + 2] = z
-      if (i > 0 && j < res - 1) {
-        index.push((i - 1) * res + j, i * res + j, (i - 1) * res + j + 1)
-        index.push(i * res + j, i * res + j + 1, (i - 1) * res + j + 1)
+  if (curvature > 0) {
+    // Surface of revolution: x/y radius 1/√k, z radius 1, so every vertex
+    // satisfies k(x²+y²)+z²=1. Latitude i, longitude j; the last longitude
+    // column coincides with the first, closing the seam.
+    const r = 1 / Math.sqrt(curvature)
+    for (let i = 0; i < res; i++) {
+      const theta = (i / (res - 1)) * Math.PI
+      for (let j = 0; j < res; j++) {
+        const phi = (j / (res - 1)) * Math.PI * 2
+        const at = 3 * (i * res + j)
+        positions[at] = r * Math.sin(theta) * Math.cos(phi)
+        positions[at + 1] = r * Math.sin(theta) * Math.sin(phi)
+        positions[at + 2] = Math.cos(theta)
+        if (i > 0 && j < res - 1) {
+          index.push((i - 1) * res + j, i * res + j, (i - 1) * res + j + 1)
+          index.push(i * res + j, i * res + j + 1, (i - 1) * res + j + 1)
+        }
+      }
+    }
+  } else {
+    const extent = chartExtent(curvature)
+    for (let i = 0; i < res; i++) {
+      for (let j = 0; j < res; j++) {
+        const u = ((i / (res - 1)) * 2 - 1) * extent
+        const v = ((j / (res - 1)) * 2 - 1) * extent
+        const [x, y, z] = xy([u, v])
+        const at = 3 * (i * res + j)
+        positions[at] = x
+        positions[at + 1] = y
+        positions[at + 2] = z
+        if (i > 0 && j < res - 1) {
+          index.push((i - 1) * res + j, i * res + j, (i - 1) * res + j + 1)
+          index.push(i * res + j, i * res + j + 1, (i - 1) * res + j + 1)
+        }
       }
     }
   }

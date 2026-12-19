@@ -39,7 +39,10 @@ drawn inside the surface shader, with lines at integer multiples of a spacing
 parameter in chart coordinates, so it stays aligned with the sheet at every
 curvature and costs no extra draw call. Each fragment snaps its view ray onto
 the quadric before evaluating the chart, so the grid curves stay smooth
-instead of bending at every mesh edge.
+instead of bending at every mesh edge. For `k > 0` the chart only reaches the
+upper sheet, so the backdrop samples the whole quadric as a surface of
+revolution instead — orbiting the camera shows a closed sphere rather than a
+half sphere with a missing bottom.
 
 Switching curvature converts each box centre through the chart that `xy()` uses
 (`chartOf` / `xy` are inverses), so switching there and back lands on exactly
