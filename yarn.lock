@@ -78,6 +78,21 @@
     "@eslint/core" "^1.2.1"
     levn "^0.4.1"
 
+"@fontsource/architects-daughter@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/architects-daughter/-/architects-daughter-5.3.1.tgz#870e079749ce523e0df8f65a729c2473bcf5e192"
+  integrity sha512-MZaRD6W5oQ7r+d9AfR2xQwQLmP+Z67XPYEU/IEJlMGv0UYLqid6LoaBh3WBzMXjF+PfFQDylvskY7U693VBTQA==
+
+"@fontsource/audiowide@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/audiowide/-/audiowide-5.3.1.tgz#2dc7fc9f7d753ce5e1e2e014177e68779caaa950"
+  integrity sha512-4IXduNq4xnH7lltESqFwBrnEkL6e9XwYsybIpaS2k42hvEETYLPS8bLdDhm71meQVkDXaqJRIC8HlOsS6aoj8Q==
+
+"@fontsource/caveat@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/caveat/-/caveat-5.3.1.tgz#6f9d51150fe63fdb3c7806cee5cf2fd9d12c99f6"
+  integrity sha512-iLWolDy4/kxYfQBOOfiTDNqTCKuGon5sU29GDXPyYJbR3FZABOpjQf+FTnEFhv7yCIY6klQZ1ex6oBi3umnSsQ==
+
 "@fontsource/fira-code@^5.3.1":
   version "5.3.1"
   resolved "https://registry.yarnpkg.com/@fontsource/fira-code/-/fira-code-5.3.1.tgz#1d8f12d0e168dee0182f6680ef2573e3950d55c8"
@@ -97,6 +112,11 @@
   version "5.3.1"
   resolved "https://registry.yarnpkg.com/@fontsource/montserrat/-/montserrat-5.3.1.tgz#92e59f988c2007c9a82f10c91150db01e8b84b4a"
   integrity sha512-VdIu3cnNYsyqT7MNt6IV9vLdSjFnoI+ZoZwSoY6Rs28fWKsd9kZ76JcwE2i9ONC98Tkadvrhjy838WMnGa+NwQ==
+
+"@fontsource/orbitron@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/orbitron/-/orbitron-5.3.1.tgz#2b0924a704333a57703ca4a0393dd31bae6b2cf6"
+  integrity sha512-0dsV3MHJq9rI6MECGxD1h8ls/3U9vVUTcl/u7EhbhGmSe3LxxM472Fpheau7WCrmSvtmKldUgZO7B1yDv5sSGQ==
 
 "@fontsource/roboto@^5.3.1":
   version "5.3.1"

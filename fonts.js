@@ -10,6 +10,10 @@ import '@fontsource/roboto/latin-400.css'
 import '@fontsource/montserrat/latin-400.css'
 import '@fontsource/merriweather/latin-400.css'
 import '@fontsource/fira-code/latin-400.css'
+import '@fontsource/caveat/latin-400.css'
+import '@fontsource/architects-daughter/latin-400.css'
+import '@fontsource/orbitron/latin-400.css'
+import '@fontsource/audiowide/latin-400.css'
 
 export const FONTS = [
   { value: 'Inter', label: 'Inter' },
@@ -17,6 +21,10 @@ export const FONTS = [
   { value: 'Montserrat', label: 'Montserrat' },
   { value: 'Merriweather', label: 'Merriweather' },
   { value: 'Fira Code', label: 'Fira Code' },
+  { value: 'Caveat', label: 'Caveat' },
+  { value: 'Architects Daughter', label: 'Architects Daughter' },
+  { value: 'Orbitron', label: 'Orbitron' },
+  { value: 'Audiowide', label: 'Audiowide' },
 ]
 
 export const DEFAULT_FONT = 'Inter'

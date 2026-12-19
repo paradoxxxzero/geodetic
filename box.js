@@ -19,11 +19,10 @@ import {
   polarTessellation,
   subdivideOutline,
 } from './shapes'
-import { DEFAULT_FONT } from './fonts'
 import { makeTextTexture } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
-import { canvasColors, canvasTheme, selectionColor } from './theme'
+import { canvasColors, canvasTheme, canvasFont, selectionColor } from './theme'
 
 const BOX_PRECISION = 1 / 25
 const EDGE = curveCount(BOX_PRECISION)
@@ -119,9 +118,10 @@ export const createBox = box => {
   // The shape the geometry was actually built with; rebuildBox() compares
   // against it to decide whether the old outline may be rescaled.
   box.shapeBuilt = box.shape
-  // Every box carries a label font; older saves and hand-built objects may not,
-  // so fall back to the default here (the single choke point for creation).
-  box.font = box.font || DEFAULT_FONT
+  // Boxes carry no font of their own by default: the label falls back to the
+  // selected style's font (canvasFont), so a palette change re-skins the
+  // typography along with the colours. An explicit font — the inspector, a DOT
+  // file, a save — wins over the theme.
   const rectangular = box.shape === 'box'
   const isPoint = box.shape === 'point'
   let canvas = null
@@ -143,7 +143,7 @@ export const createBox = box => {
       box.fontSize,
       faceHex,
       textHex,
-      box.font
+      box.font || canvasFont()
     )
     canvas = texture.canvas
     textureAspect = texture.width / texture.height
@@ -382,11 +382,12 @@ export const rebuildBox = box => {
   updateLayers()
 }
 
-// Re-bake the boxes whose face or label follows the theme (no colour of their
-// own) after a palette change; boxes with explicit colours keep them.
+// Re-bake the boxes whose face, label colour or label font follows the theme
+// (no colour/font of their own) after a palette change; boxes with explicit
+// colours or fonts keep them.
 export const rebuildThemedBoxes = () => {
   boxes.forEach(box => {
-    if (!box.color || !box.textColor) {
+    if (!box.color || !box.textColor || !box.font) {
       rebuildBox(box)
     }
   })

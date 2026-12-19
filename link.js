@@ -8,7 +8,7 @@ import { arrowUnit, arrowPlacement, arrowScale, arrowStyle } from './arrow'
 import { makeTextTexture } from './render'
 import { links } from './objects'
 import { disposeObject } from './dispose'
-import { canvasColors, canvasTheme, selectionColor } from './theme'
+import { canvasColors, canvasTheme, canvasFont, selectionColor } from './theme'
 
 const LINK_PRECISION = 1 / 50
 const COUNT = curveCount(LINK_PRECISION)
@@ -34,7 +34,8 @@ export const ensureLinkLabel = link => {
         link.label,
         LABEL_FONT,
         null,
-        labelColor()
+        labelColor(),
+        canvasFont()
       )
       // getPoints returns corners TR, BR, BL, TL; match the UVs to that order.
       const labelMesh = new Mesh(gl, {

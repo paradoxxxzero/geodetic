@@ -8,10 +8,13 @@ export let canvasTheme = 'light'
 // toolbar's style picker chooses one and the Canvas button flips the
 // variation. `canvasColors` is the live { light, dark } pair of the selected
 // style, so consumers keep reading canvasColors[canvasTheme] as before.
+// Each style also carries the label font its nodes fall back to, so a palette
+// change re-skins the diagram's typography along with its colours.
 export const CANVAS_THEMES = [
   {
     value: 'default',
     label: 'Default',
+    font: 'Inter',
     light: {
       background: 0xffffff,
       grid: 0x0099ff,
@@ -30,6 +33,7 @@ export const CANVAS_THEMES = [
   {
     value: 'paper',
     label: 'Grid paper',
+    font: 'Caveat',
     light: {
       background: 0xf7f4eb,
       grid: 0x9db8d6,
@@ -48,6 +52,7 @@ export const CANVAS_THEMES = [
   {
     value: 'future',
     label: 'Futuristic',
+    font: 'Orbitron',
     light: {
       background: 0xedf3f8,
       grid: 0x00b4d8,
@@ -66,6 +71,7 @@ export const CANVAS_THEMES = [
   {
     value: 'synth',
     label: 'Synthwave',
+    font: 'Audiowide',
     light: {
       background: 0xf5eaf8,
       grid: 0xcf6ab8,
@@ -84,6 +90,7 @@ export const CANVAS_THEMES = [
   {
     value: 'blueprint',
     label: 'Blueprint',
+    font: 'Architects Daughter',
     light: {
       background: 0xe9f1fa,
       grid: 0xa3bdd9,
@@ -109,6 +116,10 @@ const paletteOf = style => {
 }
 
 export let canvasColors = paletteOf(canvasStyle)
+
+// The label font the selected style falls back to (see box.js).
+export const canvasFont = () =>
+  (CANVAS_THEMES.find(t => t.value === canvasStyle) ?? CANVAS_THEMES[0]).font
 
 export const selectionColor = 0xff3b3b
 

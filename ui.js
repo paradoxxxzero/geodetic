@@ -16,6 +16,7 @@ import {
   canvasColors,
   canvasTheme,
   canvasStyle,
+  canvasFont,
   setCanvasStyle,
   toggleUiTheme,
   toggleCanvasTheme,
@@ -59,7 +60,7 @@ import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 import { getLineWidth } from './lines'
 import { ARROW_STYLES, arrowStyle } from './arrow'
 import { BOX_SHAPES, boxShape } from './shapes'
-import { FONTS, DEFAULT_FONT } from './fonts'
+import { FONTS } from './fonts'
 import { toggleForce, isForceRunning } from './force'
 
 const el = (tag, className, text) => {
@@ -634,7 +635,7 @@ export const initUi = () => {
     }
     shapeSelect.disabled = !hasBoxes
     if (document.activeElement !== fontSelect) {
-      fontSelect.value = chosenBoxes[0]?.font ?? DEFAULT_FONT
+      fontSelect.value = chosenBoxes[0]?.font ?? canvasFont()
     }
     fontSelect.disabled = !hasBoxes
     if (document.activeElement !== linkInput) {
