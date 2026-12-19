@@ -37,7 +37,9 @@ Geodesics are sampled with `slerp` (spherical), `hlerp` (hyperbolic) or linear
 interpolation (Euclidean). The backdrop grid is not sampled geometry: it is
 drawn inside the surface shader, with lines at integer multiples of a spacing
 parameter in chart coordinates, so it stays aligned with the sheet at every
-curvature and costs no extra draw call.
+curvature and costs no extra draw call. Each fragment snaps its view ray onto
+the quadric before evaluating the chart, so the grid curves stay smooth
+instead of bending at every mesh edge.
 
 Switching curvature converts each box centre through the chart that `xy()` uses
 (`chartOf` / `xy` are inverses), so switching there and back lands on exactly
