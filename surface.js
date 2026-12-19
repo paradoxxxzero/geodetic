@@ -1,7 +1,7 @@
 import { Mesh } from './gl/mesh'
 import { gl } from './gl/renderer'
 import { hexToRgb, srgbToLinearRgb } from './gl/color'
-import { curvature, xy, chartExtent } from './math'
+import { curvature, chartExtent } from './math'
 import { canvasColors, canvasTheme } from './theme'
 
 export let surface
@@ -96,82 +96,25 @@ const makeMaterial = () => {
 // chart-sampled backdrop would be a half sphere and orbiting the camera would
 // expose the missing lower half. There the whole quadric is instead sampled as
 // a surface of revolution, which covers both sheets.
-// Backdrop mesh resolution. The fragment shader snaps each fragment to the
-// exact quadric, so this only sets how much of the surface is rasterised; the
-// topology is identical for every curvature, which lets updateSurface() rewrite
-// the positions in place instead of rebuilding the mesh on each k change.
-const SURFACE_RES = 100
-
-// Fill a position buffer with the quadric sampled over the chart domain (or the
-// whole surface of revolution for k > 0). Shared by createSurface() and
-// updateSurface() so the two can never drift apart.
-const fillSurfacePositions = positions => {
-  const res = SURFACE_RES
-  if (curvature > 0) {
-    // Surface of revolution: x/y radius 1/√k, z radius 1, so every vertex
-    // satisfies k(x²+y²)+z²=1. Latitude i, longitude j; the last longitude
-    // column coincides with the first, closing the seam.
-    const r = 1 / Math.sqrt(curvature)
-    for (let i = 0; i < res; i++) {
-      const theta = (i / (res - 1)) * Math.PI
-      for (let j = 0; j < res; j++) {
-        const phi = (j / (res - 1)) * Math.PI * 2
-        const at = 3 * (i * res + j)
-        positions[at] = r * Math.sin(theta) * Math.cos(phi)
-        positions[at + 1] = r * Math.sin(theta) * Math.sin(phi)
-        positions[at + 2] = Math.cos(theta)
-      }
-    }
-  } else {
-    const extent = chartExtent(curvature)
-    for (let i = 0; i < res; i++) {
-      for (let j = 0; j < res; j++) {
-        const u = ((i / (res - 1)) * 2 - 1) * extent
-        const v = ((j / (res - 1)) * 2 - 1) * extent
-        const [x, y, z] = xy([u, v])
-        const at = 3 * (i * res + j)
-        positions[at] = x
-        positions[at + 1] = y
-        positions[at + 2] = z
-      }
-    }
-  }
-}
+// The backdrop is a single fullscreen triangle; the fragment shader intersects
+// the exact quadric per pixel, so there is no tessellation to resample when the
+// curvature changes — only the curvature-driven uniforms are refreshed.
+const FULLSCREEN_TRIANGLE = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0])
 
 export const createSurface = () => {
-  const res = SURFACE_RES
-  const positions = new Float32Array(3 * res * res)
-  fillSurfacePositions(positions)
-
-  // Quads between consecutive latitudes/longitudes. i > 0 skips the degenerate
-  // pole row; the longitude seam closes on its own because the last column
-  // (phi = 2π) coincides with the first (phi = 0).
-  const index = []
-  for (let i = 0; i < res; i++) {
-    for (let j = 0; j < res - 1; j++) {
-      if (i > 0) {
-        index.push((i - 1) * res + j, i * res + j, (i - 1) * res + j + 1)
-        index.push(i * res + j, i * res + j + 1, (i - 1) * res + j + 1)
-      }
-    }
-  }
-
-  surface = new Mesh(gl, { positions, index })
+  surface = new Mesh(gl, { positions: FULLSCREEN_TRIANGLE, dynamic: false })
   surface.material = makeMaterial()
   surface.renderOrder = -1
   applySurfaceState()
   return surface
 }
 
-// Re-sample the backdrop for the current curvature without reallocating: the
-// topology never changes, only the vertex positions and the curvature-driven
-// uniforms. Called on every curvature step, so it must stay allocation-free.
+// Refresh the curvature-driven uniforms after a k change. The geometry is a
+// static fullscreen triangle, so there is nothing to rewrite.
 export const updateSurface = () => {
   if (!surface) {
     return
   }
-  fillSurfacePositions(surface.positionArray)
-  surface.setPositions(surface.positionArray)
   applySurfaceState()
 }
 

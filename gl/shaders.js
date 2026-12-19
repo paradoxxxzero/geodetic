@@ -88,25 +88,22 @@ export const TEXTURED_FS = /* glsl */ `#version 300 es
   }
 `
 
-// Backdrop: shaded quadric sheet + coordinate grid in one pass. Ported from the
-// former ShaderMaterial; the fragment snaps each pixel to the exact quadric so
-// the grid stays smooth at any mesh resolution.
+// Backdrop: shaded quadric sheet + coordinate grid in one pass. Drawn as a
+// fullscreen triangle; the fragment reconstructs the world-space view ray and
+// intersects the exact quadric analytically, so the sheet is smooth and fills
+// the view at any camera instead of showing a coarse mesh silhouette.
 export const SURFACE_VS = /* glsl */ `#version 300 es
   in vec3 aPosition;
-  uniform mat4 uView;
-  uniform mat4 uViewProj;
-  out vec3 vWorldPosition;
-  out float vFogDepth;
+  out vec2 vNdc;
   void main() {
-    vWorldPosition = aPosition;
-    vec4 mv = uView * vec4(aPosition, 1.0);
-    vFogDepth = -mv.z;
-    gl_Position = uViewProj * vec4(aPosition, 1.0);
+    vNdc = aPosition.xy;
+    gl_Position = vec4(aPosition.xy, 0.0, 1.0);
   }
 `
 export const SURFACE_FS = /* glsl */ `#version 300 es
   precision highp float;
   uniform vec3 uCameraPos;
+  uniform mat4 uInvViewProj;
   uniform vec3 uSurfaceColor;
   uniform vec3 uGridColor;
   uniform float uOpacity;
@@ -119,29 +116,35 @@ export const SURFACE_FS = /* glsl */ `#version 300 es
   uniform float uAmbient;
   uniform float uLight;
   uniform float uLightDecay;
-  in vec3 vWorldPosition;
-  in float vFogDepth;
+  in vec2 vNdc;
   out vec4 fragColor;
   ${FOG_PARS}
   ${IGN}
   void main() {
+    // Reconstruct the world-space ray for this pixel from the inverse
+    // view-projection, then intersect the exact quadric k(x²+y²)+z²=1.
+    vec4 near = uInvViewProj * vec4(vNdc, -1.0, 1.0);
     vec3 origin = uCameraPos;
-    vec3 dir = normalize(vWorldPosition - origin);
+    vec3 dir = normalize(near.xyz / near.w - origin);
     float qa = uCurvature * (dir.x * dir.x + dir.y * dir.y) + dir.z * dir.z;
     float qb = 2.0 * (uCurvature * (origin.x * dir.x + origin.y * dir.y) + origin.z * dir.z);
     float qc = uCurvature * (origin.x * origin.x + origin.y * origin.y) + origin.z * origin.z - 1.0;
-    vec3 point = vWorldPosition;
     float disc = qb * qb - 4.0 * qa * qc;
-    if (disc > 0.0 && abs(qa) > 1e-6) {
-      float sq = sqrt(disc);
-      float t1 = (-qb - sq) / (2.0 * qa);
-      float t2 = (-qb + sq) / (2.0 * qa);
-      vec3 p1 = origin + t1 * dir;
-      vec3 p2 = origin + t2 * dir;
-      vec3 d1 = p1 - vWorldPosition;
-      vec3 d2 = p2 - vWorldPosition;
-      point = dot(d1, d1) < dot(d2, d2) ? p1 : p2;
+    if (disc <= 0.0 || abs(qa) <= 1e-6) {
+      discard; // ray misses the sheet: leave the clear colour behind
     }
+    float sq = sqrt(disc);
+    float t1 = (-qb - sq) / (2.0 * qa);
+    float t2 = (-qb + sq) / (2.0 * qa);
+    // Only the visible (z > 0) sheet counts and the nearest hit wins, matching
+    // raySurface() in math.js; a ray that misses the silhouette is discarded.
+    float t = 1e9;
+    if (t1 > 0.0 && origin.z + t1 * dir.z > 0.0) t = min(t, t1);
+    if (t2 > 0.0 && origin.z + t2 * dir.z > 0.0) t = min(t, t2);
+    if (t > 1e8) {
+      discard;
+    }
+    vec3 point = origin + t * dir;
     vec3 normal = normalize(vec3(
       uCurvature * point.x,
       uCurvature * point.y,
@@ -167,7 +170,7 @@ export const SURFACE_FS = /* glsl */ `#version 300 es
     }
     vec4 outColor = vec4(color, alpha);
     if (uFogEnabled > 0.5) {
-      float f = smoothstep(uFogRange.x, uFogRange.y, vFogDepth);
+      float f = smoothstep(uFogRange.x, uFogRange.y, dist);
       outColor.rgb = mix(outColor.rgb, uFogColor, f);
     }
     ${DITHER}

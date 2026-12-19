@@ -140,6 +140,9 @@ export const drawScene = camera => {
         camera.position[1],
         camera.position[2]
       )
+      // The fullscreen backdrop reconstructs its view ray per pixel from the
+      // inverse view-projection.
+      program.setMat4('uInvViewProj', camera.invViewProj)
       material.applyUniforms?.(program)
     }
     child.draw(gl)
