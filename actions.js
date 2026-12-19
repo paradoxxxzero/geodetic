@@ -284,13 +284,27 @@ const screenOf = box => {
 }
 
 const surfaceAtScreen = (x, y) => {
-  const p = new Vector2(
-    (2 * x) / window.innerWidth - 1,
-    1 - (2 * y) / window.innerHeight
-  )
-  raycaster.setFromCamera(p, camera)
-  const hits = raycaster.intersectObject(surface)
-  return hits.length ? hits[0].point : null
+  const hit = (sx, sy) => {
+    const p = new Vector2(
+      (2 * sx) / window.innerWidth - 1,
+      1 - (2 * sy) / window.innerHeight
+    )
+    raycaster.setFromCamera(p, camera)
+    const hits = raycaster.intersectObject(surface)
+    return hits.length ? hits[0].point : null
+  }
+  let point = hit(x, y)
+  if (!point) {
+    // The disk silhouette is round: near the top/bottom rows the requested
+    // point can fall outside it. Step toward the screen centre until the ray
+    // meets the surface so the box still lands on the diagram.
+    const cx = window.innerWidth / 2
+    const cy = window.innerHeight / 2
+    for (let t = 0.1; t <= 1 && !point; t += 0.1) {
+      point = hit(cx + (x - cx) * (1 - t), cy + (y - cy) * (1 - t))
+    }
+  }
+  return point
 }
 
 const placeBoxAtScreen = (box, x, y) => {
@@ -303,6 +317,49 @@ const placeBoxAtScreen = (box, x, y) => {
   updateBox(box)
 }
 
+// Screen-space bounding box of a box (minX, minY, maxX, maxY).
+const screenRect = box => {
+  const rect = [Infinity, Infinity, -Infinity, -Infinity]
+  box.points.forEach(p => {
+    const v = new Vector3(...p).project(camera)
+    const x = ((v.x + 1) / 2) * window.innerWidth
+    const y = ((1 - v.y) / 2) * window.innerHeight
+    rect[0] = Math.min(rect[0], x)
+    rect[1] = Math.min(rect[1], y)
+    rect[2] = Math.max(rect[2], x)
+    rect[3] = Math.max(rect[3], y)
+  })
+  return rect
+}
+
+// 1D separation along the free axis: keep a visible gap between boxes that
+// would otherwise sit on top of each other after an align. Positions are the
+// true projected centres and the gaps use each box's asymmetric extent from
+// its centre to the screen-rect edge (curved patches are not symmetric).
+// Overlaps are resolved symmetrically (both boxes of a pair move) so the
+// cluster keeps its centre and no box is pushed off the surface.
+const separate = (pos, left, right, pad = 8) => {
+  const order = pos.map((v, i) => i).sort((a, b) => pos[a] - pos[b])
+  const out = [...pos]
+  for (let iter = 0; iter < 10; iter++) {
+    let moved = false
+    for (let k = 1; k < order.length; k++) {
+      const i = order[k - 1]
+      const j = order[k]
+      const deficit = out[i] + right[i] + left[j] + pad - out[j]
+      if (deficit > 0) {
+        out[i] -= deficit / 2
+        out[j] += deficit / 2
+        moved = true
+      }
+    }
+    if (!moved) {
+      break
+    }
+  }
+  return out
+}
+
 export const alignSelected = mode => {
   const selected = selectedBoxes()
   if (selected.length < 2) {
@@ -310,17 +367,75 @@ export const alignSelected = mode => {
   }
   record()
   const horizontal = ['left', 'right', 'hcenter'].includes(mode)
-  const pts = selected.map(screenOf)
-  const vals = pts.map(p => (horizontal ? p[0] : p[1]))
+  const rects = selected.map(screenRect)
   const mean = values => values.reduce((a, b) => a + b, 0) / values.length
-  let target = null
-  if (mode === 'left' || mode === 'top') target = Math.min(...vals)
-  if (mode === 'right' || mode === 'bottom') target = Math.max(...vals)
-  if (mode === 'hcenter' || mode === 'vmiddle') target = mean(vals)
-  selected.forEach((box, i) => {
-    const [x, y] = pts[i]
-    placeBoxAtScreen(box, horizontal ? target : x, horizontal ? y : target)
-  })
+  // Align against the box edges (not the centres) so the result looks like
+  // the standard align buttons; the offset moves each centre to its edge.
+  const edgeOf = r =>
+    horizontal
+      ? mode === 'right'
+        ? r[2]
+        : mode === 'hcenter'
+          ? (r[0] + r[2]) / 2
+          : r[0]
+      : mode === 'bottom'
+        ? r[3]
+        : mode === 'vmiddle'
+          ? (r[1] + r[3]) / 2
+          : r[1]
+  const edges = rects.map(edgeOf)
+  const target =
+    mode === 'right' || mode === 'bottom'
+      ? Math.max(...edges)
+      : mode === 'hcenter' || mode === 'vmiddle'
+        ? mean(edges)
+        : Math.min(...edges)
+  const offsetOf = r =>
+    horizontal
+      ? mode === 'right'
+        ? -(r[2] - r[0]) / 2
+        : mode === 'hcenter'
+          ? 0
+          : (r[2] - r[0]) / 2
+      : mode === 'bottom'
+        ? -(r[3] - r[1]) / 2
+        : mode === 'vmiddle'
+          ? 0
+          : (r[3] - r[1]) / 2
+  const freeIdx = horizontal ? 1 : 0
+  const measure = () => {
+    const rs = selected.map(screenRect)
+    const pos = selected.map(screenOf).map(p => p[freeIdx])
+    return {
+      rs,
+      pos,
+      left: rs.map((r, i) => pos[i] - r[freeIdx]),
+      right: rs.map((r, i) => r[freeIdx + 2] - pos[i]),
+    }
+  }
+  const place = (freeVals, offsVals) =>
+    selected.forEach((box, i) =>
+      placeBoxAtScreen(
+        box,
+        horizontal ? target + offsVals[i] : freeVals[i],
+        horizontal ? freeVals[i] : target + offsVals[i]
+      )
+    )
+  // Aligning collapses the aligned axis; boxes whose free-axis positions are
+  // close would end up on top of each other, so spread them apart. The
+  // projected box size changes with its position on the curved surface, so
+  // iterate: place, re-measure, correct the edge offsets and re-spread the
+  // free axis until the layout settles.
+  let m = measure()
+  let offs = m.rs.map(offsetOf)
+  let free = separate(m.pos, m.left, m.right)
+  for (let pass = 0; pass < 5; pass++) {
+    place(free, offs)
+    m = measure()
+    offs = offs.map((o, i) => o - (edgeOf(m.rs[i]) - target))
+    free = separate(m.pos, m.left, m.right)
+  }
+  place(free, offs)
   render()
 }
 

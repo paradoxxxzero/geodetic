@@ -276,7 +276,7 @@ export const initUi = () => {
     directedInput
   )
 
-  // Align / distribute act on the selection in chart space.
+  // Align / distribute act on the selection in screen space.
   const arrangeRow = el('div', 'field-row arrange-row')
   const arrangeButtons = el('div', 'arrange-buttons')
   const addArrange = (label, title, onClick) => {
@@ -322,7 +322,8 @@ export const initUi = () => {
     <p><b>Shift+drag</b> from a box to link it</p>
     <p><b>Click</b> select &nbsp; <b>Shift</b> add &nbsp; <b>Ctrl</b> toggle</p>
     <p><b>Double-click</b> add or edit a box</p>
-    <p><b>Align / arrange</b> in the inspector works on screen</p>
+    <p><b>Align / arrange</b> in the inspector works on screen; overlapping
+    boxes are spread apart</p>
     <p><b>Arrows</b> nudge &nbsp; <b>[ / ]</b> resize</p>
     <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
     <p><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+C/V</b> copy / paste</p>
