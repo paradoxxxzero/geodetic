@@ -8,6 +8,7 @@
 // once and every importer sees the current value.
 
 import { Program } from './program'
+import { createPostFX } from './post'
 import {
   SOLID_VS,
   SOLID_FS,
@@ -21,6 +22,15 @@ export let gl = null
 export let canvas = null
 export let programs = null
 export let anisotropy = 1
+
+// Post-process state. `postEffect` is null for a plain draw, or an object with
+// bloom/scanline/vignette amounts set by the active canvas style (see render.js).
+let postFX = null
+let postEffect = null
+
+export const setPostEffect = effect => {
+  postEffect = effect
+}
 
 // Flat scene: children are Mesh objects carrying their own material,
 // renderOrder and visible flag. add()/remove() keep the list in insertion order;
@@ -68,6 +78,8 @@ export const initGL = canvasElement => {
   gl.disable(gl.DEPTH_TEST)
   gl.disable(gl.CULL_FACE)
   gl.clearColor(...clearColor, 1)
+  postFX = createPostFX(gl)
+  postFX.resize(canvas.width, canvas.height)
   return gl
 }
 
@@ -77,6 +89,7 @@ export const resize = (width, height, pixelRatio) => {
   canvas.style.width = `${width}px`
   canvas.style.height = `${height}px`
   gl.viewport(0, 0, canvas.width, canvas.height)
+  postFX?.resize(canvas.width, canvas.height)
 }
 
 export const setClearColor = color => {
@@ -105,11 +118,7 @@ const setShared = (program, camera) => {
   program.setVec2('uFogRange', fog.near, fog.far)
 }
 
-export const drawScene = camera => {
-  if (!gl || !camera) {
-    return
-  }
-  gl.clear(gl.COLOR_BUFFER_BIT)
+const drawChildren = camera => {
   const drawables = scene.children
     .filter(child => child.visible && child.material)
     .sort((a, b) => a.renderOrder - b.renderOrder)
@@ -147,4 +156,27 @@ export const drawScene = camera => {
     }
     child.draw(gl)
   })
+}
+
+export const drawScene = camera => {
+  if (!gl || !camera) {
+    return
+  }
+  if (postEffect) {
+    // Render the scene offscreen, run the requested effects, composite to the
+    // screen. The scene pass keeps blending on (the backdrop blends over the
+    // clear colour); the post passes disable it themselves.
+    postFX.bindScene()
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    drawChildren(camera)
+    if (postEffect.bloom) {
+      postFX.bloom()
+    }
+    postFX.present(postEffect)
+    return
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.viewport(0, 0, canvas.width, canvas.height)
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  drawChildren(camera)
 }

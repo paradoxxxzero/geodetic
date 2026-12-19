@@ -22,7 +22,14 @@ import {
 import { makeTextTexture } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
-import { canvasColors, canvasTheme, canvasFont, selectionColor } from './theme'
+import {
+  canvasColors,
+  canvasTheme,
+  canvasStyle,
+  canvasFont,
+  selectionColor,
+} from './theme'
+import { wobble, seedOf } from './sketch'
 
 const BOX_PRECISION = 1 / 25
 const EDGE = curveCount(BOX_PRECISION)
@@ -94,6 +101,15 @@ const borderColors = box =>
         ? canvasColors[canvasTheme].hover
         : canvasColors[canvasTheme].line
   )
+
+// The Grid paper style draws borders as a hand-sketched wobble instead of a
+// clean plotted line. The amplitude stays under the stroke half-width so the
+// wobbled ribbon always overlaps the filled face edge (no gap to the backdrop),
+// and the seed is derived from the label so the pattern is stable per box.
+const sketchLoop = (loop, box) =>
+  canvasStyle === 'paper'
+    ? wobble(loop, seedOf(box.text), getLineWidth() * 0.45, true)
+    : loop
 
 // Shrink a box's outline radially about its centre for positively curved
 // surfaces (see curvatureSizeScale). The corners are projected back onto the
@@ -284,7 +300,7 @@ export const updateBox = box => {
     // The rendered border loop, kept for handle placement so the handles land on
     // the visible silhouette rather than the coarse outline's chords.
     box.borderPoints = loop
-    fillRibbon(line, loop, {
+    fillRibbon(line, sketchLoop(loop, box), {
       halfWidth: getLineWidth() / 2,
       closed: true,
       fanIndices: box.fans,
@@ -308,7 +324,7 @@ export const updateBox = box => {
     .concat(p2p3.slice(1))
     .concat(p3p4.slice(1))
     .concat(p4p1.slice(1))
-  fillRibbon(line, borders, {
+  fillRibbon(line, sketchLoop(borders, box), {
     halfWidth: getLineWidth() / 2,
     closed: true,
     fanIndices: BOX_CORNERS,

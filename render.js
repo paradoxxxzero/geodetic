@@ -3,6 +3,7 @@ import {
   resize as resizeGL,
   setClearColor,
   setFog as setFogGL,
+  setPostEffect,
   drawScene,
   scene,
   canvas,
@@ -25,7 +26,7 @@ import {
 import { xy, chartOf } from './math'
 import { outlinePoints } from './shapes'
 import { disposeObject } from './dispose'
-import { canvasColors, canvasTheme } from './theme'
+import { canvasColors, canvasTheme, canvasStyle } from './theme'
 
 export { scene }
 
@@ -86,8 +87,25 @@ export const applyCanvasColors = () => {
   applySurfaceColors()
 }
 
+// Map the active canvas style onto a post-process signature. Synthwave gets a
+// neon bloom (stronger on the dark variation, where the neon reads), Futuristic
+// a faint holo scanline, Blueprint a soft framed vignette; the rest draw plain.
+const applyPostEffect = () => {
+  const dark = canvasTheme === 'dark'
+  if (canvasStyle === 'synth') {
+    setPostEffect({ bloom: dark ? 0.55 : 0.2 })
+  } else if (canvasStyle === 'future') {
+    setPostEffect({ scanline: dark ? 0.1 : 0.06 })
+  } else if (canvasStyle === 'blueprint') {
+    setPostEffect({ vignette: 0.22 })
+  } else {
+    setPostEffect(null)
+  }
+}
+
 export const applyCanvasTheme = () => {
   applyCanvasColors()
+  applyPostEffect()
   themeListener?.()
 }
 

@@ -8,7 +8,14 @@ import { arrowUnit, arrowPlacement, arrowScale, arrowStyle } from './arrow'
 import { makeTextTexture } from './render'
 import { links } from './objects'
 import { disposeObject } from './dispose'
-import { canvasColors, canvasTheme, canvasFont, selectionColor } from './theme'
+import {
+  canvasColors,
+  canvasTheme,
+  canvasStyle,
+  canvasFont,
+  selectionColor,
+} from './theme'
+import { wobble, seedOf } from './sketch'
 
 const LINK_PRECISION = 1 / 50
 const COUNT = curveCount(LINK_PRECISION)
@@ -169,7 +176,20 @@ export const updateLink = link => {
   const { line, boxes } = link
   const p1p2 = curve(boxes[0].center, boxes[1].center, LINK_PRECISION)
 
-  fillRibbon(line, p1p2, {
+  // Grid paper sketches links too; the wobble tapers to zero at the ends so the
+  // line stays attached to its boxes and arrowheads (which aim along the true
+  // geodesic, p1p2, not the wobbled copy).
+  const drawn =
+    canvasStyle === 'paper'
+      ? wobble(
+          p1p2,
+          seedOf(`${boxes[0].text}->${boxes[1].text}`),
+          getLineWidth() * 0.45,
+          false,
+          true
+        )
+      : p1p2
+  fillRibbon(line, drawn, {
     halfWidth: getLineWidth() / 2,
     closed: false,
     fanIndices: [0, COUNT - 1],
