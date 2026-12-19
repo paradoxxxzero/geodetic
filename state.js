@@ -4,14 +4,23 @@ import { curvature, setCurvature } from './math'
 import { clearScene, set, scene, setFog } from './render'
 import { updateBox } from './box'
 import { updateLink } from './link'
-import { surface } from './surface'
-import { grid } from './grid'
+import {
+  getSurfaceShading,
+  getGridEnabled,
+  getGridSpacing,
+  getGridSpacingAuto,
+  setSurfaceShading,
+  setGridEnabled,
+  setGridSpacing,
+} from './surface'
 
 export const snapshot = () => ({
   version: 1,
   curvature,
-  gridVisible: Boolean(grid?.visible),
-  surfaceVisible: Boolean(surface?.visible),
+  gridVisible: getGridEnabled(),
+  surfaceVisible: getSurfaceShading(),
+  gridSpacing: getGridSpacing(),
+  gridSpacingAuto: getGridSpacingAuto(),
   fogEnabled: Boolean(scene?.fog),
   boxes: boxes.map(box => ({
     text: box.text,
@@ -81,7 +90,13 @@ export const restore = data => {
   })
   links.forEach(updateLink)
 
-  grid.visible = Boolean(data.gridVisible)
-  surface.visible = Boolean(data.surfaceVisible)
+  setGridEnabled(Boolean(data.gridVisible))
+  setSurfaceShading(Boolean(data.surfaceVisible))
+  // Older saves predate gridSpacingAuto; treat a missing flag as "follow the
+  // curvature" so they pick up the adaptive default instead of a stale value.
+  setGridSpacing(
+    Number.isFinite(data.gridSpacing) ? data.gridSpacing : 1,
+    data.gridSpacingAuto ?? true
+  )
   setFog(Boolean(data.fogEnabled))
 }

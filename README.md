@@ -34,8 +34,10 @@ Boxes are geodesic quadrilaterals with text textures, links are geodesics, and
 translations are built as two reflections in the model (`math.js`).
 
 Geodesics are sampled with `slerp` (spherical), `hlerp` (hyperbolic) or linear
-interpolation (Euclidean). Grid lines follow the complementary great-circle arc
-when `k > 0`; elsewhere they are the direct segment between their endpoints.
+interpolation (Euclidean). The backdrop grid is not sampled geometry: it is
+drawn inside the surface shader, with lines at integer multiples of a spacing
+parameter in chart coordinates, so it stays aligned with the sheet at every
+curvature and costs no extra draw call.
 
 Switching curvature converts each box centre through the chart that `xy()` uses
 (`chartOf` / `xy` are inverses), so switching there and back lands on exactly
@@ -102,7 +104,10 @@ The floating toolbar has groups for box/link editing, undo/redo, geometry
 (grid, surface, fog, curvature), file actions and the two theme toggles. The
 curvature group holds a canonical `H`/`E`/`S`-style cycle button plus a slider
 (`-5…5`) that sets `k` directly; the mouse wheel and touch pinch adjust the same
-parameter with a scaled step. The `?` button lists shortcuts. When something is
+parameter with a scaled step. The grid group holds a spacing slider in chart
+units: until you drag it the spacing follows the curvature (the spherical chart
+is a unit disk, the hyperbolic one is wide), and clicking the readout hands it
+back. The `?` button lists shortcuts. When something is
 selected, an inspector panel appears on the right with the box text, colour and
 font size, plus a link colour (applied to selected links, or to all links when
 none is selected).
@@ -116,7 +121,7 @@ diagram. Undo/redo covers diagram edits (not view-only toggles).
 ## Code map
 
 - `math.js` — the model, translations/rotations, geodesics and chart conversions
-- `surface.js`, `grid.js` — the backdrop and coordinate lines
+- `surface.js` — the backdrop: shaded quadric sheet and coordinate grid in one shader
 - `box.js`, `link.js` — geodesic geometry, updated in place each render
 - `objects.js` — the five demo boxes and three links
 - `render.js`, `main.js` — Three.js setup, scene lifecycle, resize handling

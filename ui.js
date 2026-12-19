@@ -30,6 +30,7 @@ import {
   setCurvatureValue,
   toggleGrid,
   toggleSurface,
+  changeGridSpacing,
   toggleFogView,
   setBoxColor,
   setBoxFontSize,
@@ -47,6 +48,7 @@ import {
   distributeSelected,
   changeCurvature,
 } from './actions'
+import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -155,6 +157,31 @@ export const initUi = () => {
   })
   gauge.append(ticks)
 
+  const gridButton = button('Grid', 'Toggle the grid (g)', toggleGrid)
+  const surfaceButton = button(
+    'Surface',
+    'Toggle the surface (s)',
+    toggleSurface
+  )
+  // Grid spacing: the slider shows the effective spacing, which follows the
+  // curvature until pinned. Dragging pins it; clicking the readout un-pins.
+  const spacingSlider = el('input')
+  spacingSlider.type = 'range'
+  spacingSlider.min = '0.05'
+  spacingSlider.max = '4'
+  spacingSlider.step = '0.01'
+  spacingSlider.title =
+    'Grid spacing in chart units — drag to pin, follows curvature until then'
+  spacingSlider.className = 'tool-slider'
+  spacingSlider.addEventListener('input', () =>
+    changeGridSpacing(Number(spacingSlider.value))
+  )
+  const spacingValue = el('span', 'tool-value', '1.00')
+  spacingValue.title = 'Grid spacing — click to follow the curvature again'
+  spacingValue.addEventListener('click', () =>
+    changeGridSpacing(getGridSpacing(), true)
+  )
+
   const fileInput = el('input')
   fileInput.type = 'file'
   fileInput.accept = '.json,application/json'
@@ -199,8 +226,10 @@ export const initUi = () => {
     gauge,
     curvatureValue,
     separator(),
-    button('Grid', 'Toggle the grid (g)', toggleGrid),
-    button('Surface', 'Toggle the surface (s)', toggleSurface),
+    gridButton,
+    spacingSlider,
+    spacingValue,
+    surfaceButton,
     button('Fog', 'Toggle fog (f)', toggleFogView),
     button('Reset', 'Reset selected boxes orientation (r)', resetOrientation),
     separator(),
@@ -350,7 +379,8 @@ export const initUi = () => {
     <p><b>L / U</b> link / unlink &nbsp; <b>R</b> reset orientation</p>
     <p><b>C / Nav</b> orbit-pan-zoom &nbsp; <b>Home / Fit</b> recenter</p>
     <p><b>V</b> cycle curvature &nbsp; <b>Wheel / pinch</b> curvature (-5…5)</p>
-    <p><b>G / S / F</b> grid / surface / fog</p>
+    <p><b>G / S / F</b> grid / surface / fog &nbsp; grid spacing: drag the
+    slider to pin it, click its value to follow the curvature</p>
     <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>
     <p>Touch: on-screen bar or long-press a screen quadrant.</p>`
 
@@ -389,6 +419,12 @@ export const initUi = () => {
       curvatureSlider.value = String(curvature)
     }
     curvatureValue.textContent = curvature.toFixed(2)
+    if (document.activeElement !== spacingSlider) {
+      spacingSlider.value = String(getGridSpacing())
+    }
+    spacingValue.textContent = getGridSpacing().toFixed(2)
+    gridButton.classList.toggle('active', getGridEnabled())
+    surfaceButton.classList.toggle('active', getSurfaceShading())
     curvatureButton.textContent = [-1, 0, 1].some(
       target => Math.abs(curvature - target) < 0.005
     )

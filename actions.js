@@ -21,8 +21,14 @@ import {
   camera,
   raycaster,
 } from './render'
-import { grid } from './grid'
-import { surface } from './surface'
+import {
+  surface,
+  getGridEnabled,
+  getSurfaceShading,
+  setGridEnabled,
+  setSurfaceShading,
+  setGridSpacing,
+} from './surface'
 import { askText } from './dialog'
 import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
@@ -179,12 +185,19 @@ export const cycleCurvature = () => {
 }
 
 export const toggleGrid = () => {
-  grid.visible = !grid.visible
+  setGridEnabled(!getGridEnabled())
   render()
 }
 
 export const toggleSurface = () => {
-  surface.visible = !surface.visible
+  setSurfaceShading(!getSurfaceShading())
+  render()
+}
+
+// Dragging the spacing slider pins the spacing; passing auto = true (clicking
+// the readout) hands it back to the curvature-following default.
+export const changeGridSpacing = (value, auto = false) => {
+  setGridSpacing(value, auto)
   render()
 }
 

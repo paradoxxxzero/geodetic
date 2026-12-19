@@ -7,8 +7,6 @@ import {
   Sphere,
   Vector3,
   WebGLRenderer,
-  AmbientLight,
-  PointLight,
   Fog,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
@@ -19,7 +17,6 @@ import { boxes, links } from './objects'
 import './style.css'
 import { createSurface, surface } from './surface'
 import { xy, chartOf } from './math'
-import { createGrid, grid } from './grid'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme } from './theme'
 
@@ -55,12 +52,8 @@ export const initialize3d = () => {
   // Fog is opt-in: toggled with "f". Leaving it null is the crisp default.
   scene.fog = null
 
-  const ambientLight = new AmbientLight(0xffffff)
-  scene.add(ambientLight)
-
-  const pointLight = new PointLight(0xffffff, 1)
-  camera.add(pointLight)
-  camera.updateProjectionMatrix()
+  // The backdrop shades itself with a headlight at the camera (see
+  // surface.js), so the scene needs no light rig of its own.
   scene.add(camera)
 
   controls = new OrbitControls(camera, renderer.domElement)
@@ -93,10 +86,10 @@ export const applyCanvasTheme = () => {
   renderer.setClearColor(new Color(colors.background), 1)
   fog.color.setHex(colors.background)
   if (surface) {
-    surface.material.color.setHex(colors.surface)
-  }
-  if (grid) {
-    grid.material.color.setHex(colors.grid)
+    // The backdrop draws both the sheet and the grid; both colours live in
+    // its shader uniforms now that the grid is not a separate object.
+    surface.material.uniforms.uSurfaceColor.value.setHex(colors.surface)
+    surface.material.uniforms.uGridColor.value.setHex(colors.grid)
   }
   themeListener?.()
 }
@@ -187,8 +180,6 @@ export const update = () => {
 export const set = () => {
   createSurface()
   scene.add(surface)
-  createGrid()
-  scene.add(grid)
   boxes.forEach(box => {
     createBox(box)
     // The border is a child of the mesh; adding it separately would reparent it.
@@ -204,12 +195,10 @@ export const set = () => {
 }
 
 export const clearScene = () => {
-  ;[surface, grid].forEach(object => {
-    if (object) {
-      scene.remove(object)
-      disposeObject(object)
-    }
-  })
+  if (surface) {
+    scene.remove(surface)
+    disposeObject(surface)
+  }
   boxes.forEach(box => {
     scene.remove(box.mesh)
     disposeObject(box.mesh)
@@ -233,10 +222,6 @@ export const clearScene = () => {
 }
 
 export const reset = oldCurvature => {
-  const visibility = {
-    surface: surface.visible,
-    grid: grid.visible,
-  }
   const previousBoxes = [...boxes]
   const previousLinks = [...links]
   const converted = previousBoxes.map(box =>
@@ -251,9 +236,9 @@ export const reset = oldCurvature => {
     boxes.push(box)
   })
   previousLinks.forEach(link => links.push(link))
+  // createSurface() re-applies the backdrop state (shading / grid / spacing),
+  // which lives in surface.js and survives the rebuild, so visibility is kept.
   set()
-  surface.visible = visibility.surface
-  grid.visible = visibility.grid
 }
 
 // Interaction modes. Only 'nav' hands the pointer to OrbitControls; the other
