@@ -44,7 +44,13 @@ export const clearColor = [1, 1, 1]
 export const fog = { enabled: false, color: [1, 1, 1], near: 0.1, far: 40 }
 
 export const initGL = canvasElement => {
-  const context = canvasElement.getContext('webgl2', { antialias: true })
+  // Opaque canvas: the backdrop is translucent (0.45) and blends over the clear
+  // colour inside the canvas. With a transparent canvas the page background
+  // would bleed through the translucent sheet and wash it out, so keep alpha 1.
+  const context = canvasElement.getContext('webgl2', {
+    antialias: true,
+    alpha: false,
+  })
   if (!context) {
     throw new Error('WebGL2 is not available')
   }
