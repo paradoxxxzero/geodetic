@@ -237,22 +237,6 @@ select.tool-select option {
   pointer-events: none;
 }
 
-.touch-bar {
-  position: fixed;
-  bottom: 12px;
-  left: 50%;
-  z-index: 6;
-  display: none;
-  gap: 6px;
-  transform: translateX(-50%);
-}
-
-@media (pointer: coarse) {
-  .touch-bar {
-    display: flex;
-  }
-}
-
 .panel {
   position: fixed;
   z-index: 5;
@@ -545,10 +529,6 @@ select.tool-select option {
   .toolbar {
     top: calc(12px + env(safe-area-inset-top));
   }
-
-  .touch-bar {
-    bottom: calc(12px + env(safe-area-inset-bottom));
-  }
 }
 
 /* ---- Narrow screens: compact scrollable toolbar, sheet-style panels ---- */
@@ -603,15 +583,5 @@ select.tool-select option {
 
   .inspector {
     top: auto;
-  }
-
-  .touch-bar {
-    right: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    left: 8px;
-    max-width: none;
-    transform: none;
-    flex-wrap: wrap;
-    justify-content: center;
   }
 }

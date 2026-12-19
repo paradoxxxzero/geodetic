@@ -24,7 +24,6 @@ import {
 import {
   rgbHex,
   addBoxCentered,
-  editBox,
   deleteSelected,
   linkSelected,
   unlinkSelected,
@@ -36,7 +35,6 @@ import {
   toggleSurface,
   changeGridSpacing,
   changeLineWidth,
-  toggleFogView,
   setBoxColor,
   setBoxFontSize,
   setBoxShape,
@@ -55,7 +53,6 @@ import {
   duplicateSelected,
   alignSelected,
   distributeSelected,
-  changeCurvature,
 } from './actions'
 import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 import { getLineWidth } from './lines'
@@ -136,7 +133,7 @@ export const initUi = () => {
   const undoButton = button('Undo', 'Undo (history)', undoAction)
   const redoButton = button('Redo', 'Redo (history)', redoAction)
   // Interaction modes: edit (select/manipulate), view (rotate the diagram),
-  // nav (camera orbit/zoom), plane (glide over the curved surface).
+  // nav (camera orbit/zoom).
   const modeDefs = [
     ['edit', 'Edit', 'Edit mode (1): select and move boxes, marquee, link'],
     ['view', 'View', 'View mode (2): drag rotates the diagram in its plane'],
@@ -346,16 +343,6 @@ export const initUi = () => {
 
   toolbar.append(
     button('Add', 'Add a box at the centre', addBoxCentered),
-    button(
-      'Text',
-      'Edit the selected box text (double-click also works)',
-      () => {
-        const box = boxes.find(box => box.selected)
-        if (box) {
-          editBox(box)
-        }
-      }
-    ),
     button('Del', 'Delete selected boxes and links', deleteSelected),
     button('Link', 'Link all selected boxes', linkSelected),
     button('Unlink', 'Unlink selected boxes', unlinkSelected),
@@ -381,7 +368,6 @@ export const initUi = () => {
     widthControl.valueEl,
     widthControl.trigger,
     surfaceButton,
-    button('Fog', 'Toggle fog (f)', toggleFogView),
     button('Reset', 'Reset selected boxes orientation (r)', resetOrientation),
     button(
       'Level',
@@ -575,12 +561,11 @@ export const initUi = () => {
   help.hidden = true
   help.innerHTML = `
     <div class="panel-title">Shortcuts</div>
-    <p><b>Modes</b> <b>1</b> edit &nbsp; <b>2</b> view &nbsp; <b>3</b>/<b>c</b> nav
-    &nbsp; <b>4</b> plane</p>
+    <p><b>Modes</b> <b>1</b> edit &nbsp; <b>2</b> view &nbsp; <b>3</b>/<b>c</b> nav</p>
     <p>Dragging a <b>box</b> moves it in every mode; the <b>empty-space</b>
     drag follows the mode</p>
     <p><b>Edit</b> empty drag marquee-selects &nbsp; <b>View</b> empty drag
-    rotates the diagram &nbsp; <b>Plane</b> empty drag glides the view</p>
+    rotates the diagram</p>
     <p><b>Nav</b> camera orbit / pan / zoom</p>
     <p><b>Force / o</b> force-directed layout: boxes glide to equilibrium on
     the surface, then settle</p>
@@ -600,8 +585,7 @@ export const initUi = () => {
     <p><b>V</b> cycle curvature &nbsp; <b>Wheel / pinch</b> curvature (-5…5)</p>
     <p><b>G / S / F</b> grid / surface / fog &nbsp; grid spacing: drag the
     slider to pin it, click its value to follow the curvature</p>
-    <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>
-    <p>Touch: on-screen bar or long-press a screen quadrant.</p>`
+    <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>`
 
   const refresh = () => {
     const chosenBoxes = boxes.filter(box => box.selected)
@@ -691,41 +675,11 @@ export const initUi = () => {
     forceButton.classList.toggle('active', isForceRunning())
   }
 
-  // Visible on-screen controls for touch devices (the long-press quadrants
-  // remain as a shortcut, but are not discoverable on their own).
-  const touchBar = el('div', 'touch-bar')
-  const touchButton = (label, title, onClick) => {
-    const b = el('button', 'tool-btn', label)
-    b.type = 'button'
-    b.title = title
-    b.addEventListener('click', onClick)
-    touchBar.append(b)
-  }
-  touchButton('−', 'Curvature down', () =>
-    changeCurvature(-0.15 * (1 + Math.abs(curvature)))
-  )
-  touchButton('+', 'Curvature up', () =>
-    changeCurvature(0.15 * (1 + Math.abs(curvature)))
-  )
-  touchButton('H/E/S', 'Cycle curvature', cycleCurvature)
-  touchButton('Grid', 'Toggle grid', toggleGrid)
-  touchButton('Surf', 'Toggle surface', toggleSurface)
-  // Touch: cycle through the four interaction modes.
-  const modeOrder = modeDefs.map(([value]) => value)
-  touchButton('Mode', 'Cycle interaction mode', () => {
-    const next =
-      modeOrder[(modeOrder.indexOf(getMode()) + 1) % modeOrder.length]
-    setMode(next)
-    refresh()
-    toast(`Mode: ${next}`)
-  })
-
   document.body.append(
     toolbar,
     panel,
     help,
     fileInput,
-    touchBar,
     curvControl.popover,
     spacingControl.popover,
     widthControl.popover
