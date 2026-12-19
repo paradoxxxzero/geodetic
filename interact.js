@@ -662,9 +662,15 @@ export const interactions = () => {
           if (controls.enabled) {
             return
           }
-          const delta =
-            (e.scale - gestureScale) * 0.5 * (1 + Math.abs(curvature))
-          gestureScale = e.scale
+          // Pinch is multiplicative, so curvature follows the log of the
+          // finger-distance ratio: equal relative finger movement gives
+          // equal curvature change however far apart the fingers start
+          // (a linear scale delta feels sluggish once they are wide).
+          // The ratio is clamped per event so a jittery frame or crossing
+          // fingers cannot spike the step.
+          const ratio = Math.min(2, Math.max(0.5, e.scale / gestureScale))
+          const delta = Math.log(ratio) * 1.5 * (1 + Math.abs(curvature))
+          gestureScale = Math.max(e.scale, 1e-3)
           queueCurvature(delta, false)
         },
         end: () => {
