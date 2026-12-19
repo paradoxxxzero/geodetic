@@ -8,6 +8,7 @@ import {
   setCurvature,
   getPoints,
   surfacePoint,
+  raySurface,
   xy,
   chartOf,
 } from './math'
@@ -22,7 +23,6 @@ import {
   raycaster,
 } from './render'
 import {
-  surface,
   getGridEnabled,
   getSurfaceShading,
   setGridEnabled,
@@ -303,6 +303,12 @@ const screenOf = box => {
   ]
 }
 
+// Screen point -> exact surface point. The ray is solved against the quadric
+// analytically (raySurface); raycasting the backdrop mesh would land on its
+// triangle planes, which sit off the surface.
+export const surfaceAtRay = ray =>
+  raySurface(ray.origin.toArray(), ray.direction.toArray())
+
 export const surfaceAtScreen = (x, y) => {
   const hit = (sx, sy) => {
     const p = new Vector2(
@@ -310,8 +316,7 @@ export const surfaceAtScreen = (x, y) => {
       1 - (2 * sy) / window.innerHeight
     )
     raycaster.setFromCamera(p, camera)
-    const hits = raycaster.intersectObject(surface)
-    return hits.length ? hits[0].point : null
+    return surfaceAtRay(raycaster.ray)
   }
   let point = hit(x, y)
   if (!point) {
@@ -332,7 +337,7 @@ const placeBoxAtScreen = (box, x, y) => {
   if (!point) {
     return
   }
-  box.center = [point.x, point.y, point.z]
+  box.center = point
   box.points = getPoints(box.center, box.width, box.height)
   updateBox(box)
 }

@@ -7,11 +7,10 @@ import { createRibbonGeometry, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { boxes } from './objects'
 import { camera, getMode, raycaster, render, scene } from './render'
-import { connectBoxes, surfaceAtScreen } from './actions'
+import { connectBoxes, surfaceAtRay, surfaceAtScreen } from './actions'
 import { record } from './history'
 import { updateBox } from './box'
 import { normalize } from './math'
-import { surface } from './surface'
 import { selectionColor } from './theme'
 
 const CORNERS = ['nw', 'ne', 'se', 'sw']
@@ -83,8 +82,8 @@ const updatePreview = (from, x, y) => {
     1 - (2 * y) / window.innerHeight
   )
   raycaster.setFromCamera(p, camera)
-  const hit = raycaster.intersectObject(surface)
-  const target = hit.length ? hit[0].point : new Vector3(...from)
+  const hit = surfaceAtRay(raycaster.ray)
+  const target = hit ? new Vector3(...hit) : new Vector3(...from)
   fillRibbon(line.geometry, [from, [target.x, target.y, target.z]], {
     halfWidth: getLineWidth() / 2,
     closed: false,
@@ -192,10 +191,19 @@ const onDragMove = event => {
         ok = false
         break
       }
-      points.push([point.x, point.y, point.z])
+      points.push(point)
     }
     if (ok) {
       box.points = points
+      // A screen-space turn moves the geodesic centroid of the corners; keep
+      // the centre on the rotated box so the handles, the next drag's pivot
+      // and curvature moves stay attached to it.
+      box.center = normalize(
+        points.reduce(
+          (acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4, acc[2] + p[2] / 4],
+          [0, 0, 0]
+        )
+      )
       updateBox(box)
       render()
     }

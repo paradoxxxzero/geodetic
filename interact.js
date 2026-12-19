@@ -21,6 +21,7 @@ import {
   copySelected,
   pasteClipboard,
   scaleSelected,
+  surfaceAtRay,
   surfaceAtScreen,
 } from './actions'
 import { updateBox } from './box'
@@ -37,7 +38,6 @@ import {
   setMode,
   toggleNavigate,
 } from './render'
-import { surface } from './surface'
 import { record } from './history'
 import { selectionColor } from './theme'
 
@@ -170,10 +170,8 @@ export const interactions = () => {
 
   const updateLinkPreview = (x, y) => {
     raycaster.setFromCamera(pointer(x, y), camera)
-    const hits = raycaster.intersectObject(surface)
-    const target = hits.length
-      ? hits[0].point
-      : new Vector3(...linkSource.center)
+    const hit = surfaceAtRay(raycaster.ray)
+    const target = hit ? new Vector3(...hit) : new Vector3(...linkSource.center)
     fillRibbon(
       linkPreview.geometry,
       [linkSource.center, [target.x, target.y, target.z]],
@@ -558,7 +556,7 @@ export const interactions = () => {
             // isometry keeps them on the surface and rigid. There is no
             // chart-radius clamp: the box follows the mouse at every
             // curvature instead of being capped near the disk edge.
-            const target = [center.x, center.y, center.z]
+            const target = center
             box.points = dragState.points[i].map(point =>
               curvatureMove([...point], dragState.centers[i], target)
             )
@@ -572,9 +570,10 @@ export const interactions = () => {
     .on('tap', e => {
       if (e.altKey) {
         raycaster.setFromCamera(pointer(e.x, e.y), camera)
-        raycaster.intersectObject(surface).forEach(({ point }) => {
-          console.log(surfacePoint(point))
-        })
+        const hit = surfaceAtRay(raycaster.ray)
+        if (hit) {
+          console.log(surfacePoint(new Vector3(...hit)))
+        }
         return
       }
       // Remember the last taps so doubletap can verify the pair was a
@@ -618,9 +617,9 @@ export const interactions = () => {
         const box = boxes.find(box => box.mesh === boxHits[0].object)
         await editBox(box)
       } else {
-        const hits = raycaster.intersectObject(surface)
-        if (hits.length) {
-          await addBoxAt(hits[0].point)
+        const hit = surfaceAtRay(raycaster.ray)
+        if (hit) {
+          await addBoxAt(new Vector3(...hit))
         }
       }
     })

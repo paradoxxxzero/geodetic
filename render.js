@@ -108,7 +108,10 @@ export const makeTextTexture = (
   color = '#000000'
 ) => {
   const canvas = document.createElement('canvas')
-  const ff = 'serif'
+  // Sans-serif stack: the serif default read as dated on the curved faces and
+  // its thin strokes blurred at small sizes.
+  const ff =
+    "-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
   // One-shot rasterisation; the CPU path also avoids GPU canvas size limits.
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.font = `${fontSize}px ${ff}`

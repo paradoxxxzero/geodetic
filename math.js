@@ -365,3 +365,44 @@ export const normalize = (point, c = curvature) => {
 }
 
 export const surfacePoint = point => normalize([point.x, point.y, point.z])
+
+// Exact ray-quadric intersection for k(x²+y²)+z²=1: substitute the ray
+// o + t·d into the quadric and solve the quadratic in t. The backdrop mesh
+// is only a coarse tessellation of the quadric, so raycasting it lands on
+// triangle planes that sit off the surface (a rotated box would leave the
+// curved plane); solving directly keeps every unprojection exact. Only the
+// visible sheet (z > 0) counts, and the nearest hit on it wins; a ray that
+// misses the disk silhouette returns null.
+export const raySurface = (o, d, c = curvature) => {
+  const a = c * (d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]
+  const b = 2 * (c * (o[0] * d[0] + o[1] * d[1]) + o[2] * d[2])
+  const e = c * (o[0] * o[0] + o[1] * o[1]) + o[2] * o[2] - 1
+  let roots
+  if (Math.abs(a) < 1e-12) {
+    // Ray parallel to the plane (k = 0): no crossing unless it lies in it.
+    if (Math.abs(b) < 1e-12) {
+      return null
+    }
+    roots = [-e / b]
+  } else {
+    const disc = b * b - 4 * a * e
+    if (disc < 0) {
+      return null
+    }
+    const sq = Math.sqrt(disc)
+    roots = [(-b - sq) / (2 * a), (-b + sq) / (2 * a)]
+  }
+  let best = null
+  for (const t of roots) {
+    if (t <= 0 || o[2] + t * d[2] <= 0) {
+      continue
+    }
+    if (best === null || t < best) {
+      best = t
+    }
+  }
+  if (best === null) {
+    return null
+  }
+  return [o[0] + best * d[0], o[1] + best * d[1], o[2] + best * d[2]]
+}
