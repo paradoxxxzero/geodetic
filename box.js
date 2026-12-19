@@ -69,6 +69,24 @@ export const updateLayers = () => {
   })
 }
 
+// The label colour is baked into the face texture, so the face colour has to be
+// baked too (the material colour then goes white). box.color has always been
+// fed to material.color as a linear value that the renderer encodes on output,
+// which reads brighter than the sRGB value itself; baking the face through the
+// same sRGB encode reproduces that look exactly, so only the label changes.
+const linearToSrgb = channel =>
+  channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055
+const rgbToHex = (color = [0, 0, 0]) =>
+  '#' +
+  color
+    .map(channel =>
+      Math.round(Math.min(1, Math.max(0, channel)) * 255)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')
+const BLACK = [0, 0, 0]
+
 export const createBox = box => {
   box.shape = boxShape(box.shape)
   // The shape the geometry was actually built with; rebuildBox() compares
@@ -82,7 +100,11 @@ export const createBox = box => {
     box.width = POINT_SIZE
     box.height = POINT_SIZE
   } else {
-    const texture = makeTextTexture(box.text, box.fontSize)
+    // Both colours are baked into the texture: the face (through the sRGB
+    // encode, to keep the legacy look) and the label (fontcolor, accurate).
+    const faceHex = rgbToHex(box.color.map(linearToSrgb))
+    const textHex = rgbToHex(box.textColor ?? BLACK)
+    const texture = makeTextTexture(box.text, box.fontSize, faceHex, textHex)
     canvas = texture.canvas
     textureAspect = texture.width / texture.height
     // The texture is supersampled; divide the pixel size back down so the box
@@ -150,7 +172,9 @@ export const createBox = box => {
   // updateLayers() assigns a stable paint order before each render.
   const material = new MeshBasicMaterial({
     side: DoubleSide,
-    color: new Color().fromArray(box.color),
+    // A baked face texture carries the colour, so the material is white; the
+    // point shape has no texture and keeps the face colour directly.
+    color: canvas ? new Color(0xffffff) : new Color().fromArray(box.color),
     map: canvas ? new CanvasTexture(canvas) : null,
     transparent: true,
     opacity: 1,

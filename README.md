@@ -152,6 +152,7 @@ files use — strict/digraph/graph headers, subgraphs, edge chains, attribute
 lists, default attributes and the three comment styles — so graphs produced by
 or for Graphviz load directly. On import it also honours `fillcolor` with
 `style=filled` (a box has one face colour, so the fill wins over the border),
+`fontcolor` (the label is baked into the face texture in its own colour),
 `fontsize` (points, scaled to the editor's px range), the full CSS/X11 colour
 palette and HSV triples, `graph`/`node`/`edge` defaults, strips `:port`/`:compass`
 suffixes from edge endpoints and reduces HTML-like labels to their text.
@@ -160,7 +161,10 @@ suffixes from edge endpoints and reduces HTML-like labels to their text.
 
 - `math.js` — the model, translations/rotations, geodesics and chart conversions
 - `surface.js` — the backdrop: shaded quadric sheet and coordinate grid in one shader
-- `box.js`, `link.js` — geodesic geometry, updated in place each render
+- `box.js`, `link.js` — geodesic geometry, updated in place each render. A box
+  bakes its face and label colours into one texture (material colour white) so
+  the label can carry its own `fontcolor`; the face is baked through the sRGB
+  encode to keep the look it had when the colour tinted the material
 - `shapes.js` — Graphviz-style box outlines mapped onto the quadric, ear-clipped
   faces and the DOT shape mapping. The local tessellation (outline, corner
   fans, triangles, UVs) is cached per shape name, so boxes that share a shape
@@ -190,8 +194,8 @@ suffixes from edge endpoints and reduces HTML-like labels to their text.
   springs and centring, relaxed to equilibrium with the toolbar toggle
 - `state.js`, `history.js` — serialization, undo/redo, autosave and file IO
 - `dot.js` — Graphviz DOT serializer and a hand-rolled parser for import/export;
-  the importer maps `fillcolor`/`style`, `fontsize`, the full colour palette +
-  HSV, defaults, ports and HTML-like labels onto the box/link model
+  the importer maps `fillcolor`/`style`, `fontcolor`, `fontsize`, the full colour
+  palette + HSV, defaults, ports and HTML-like labels onto the box/link model
 - `theme.js` — UI/canvas themes and independent toggles
 - `dialog.js` — in-page text prompt replacing `window.prompt`
 - `dispose.js` — releases GPU resources when objects are removed or rebuilt

@@ -105,6 +105,10 @@ export const toDot = () => {
       if (box.fontSize && box.fontSize !== 256) {
         attrs.push(`fontsize = ${fmt((box.fontSize * 14) / 256)}`)
       }
+      // The label colour travels as fontcolor; the default black is omitted.
+      if (box.textColor?.some(channel => channel !== 0)) {
+        attrs.push(`fontcolor = ${dotQuote(toHex(box.textColor))}`)
+      }
       attrs.push(`color = ${dotQuote(toHex(box.color))}`)
       const [x, y] = chartOf(box.center)
       attrs.push(`pos = ${dotQuote(`${fmt(x)},${fmt(y)}`)}`)
@@ -742,6 +746,8 @@ export const fromDot = text => {
       text: labelText(node.attrs.label ?? node.id),
       center: xy(chart),
       color: fill ?? parseColor(node.attrs.color) ?? [0.5, 0.5, 0.5],
+      // fontcolor tints the label; the default (absent) stays black.
+      textColor: parseColor(node.attrs.fontcolor) ?? null,
       fontSize: parseFontSize(node.attrs.fontsize),
       // Graphviz shape names map onto the supported set; unknown shapes
       // (records, composites, …) fall back to a plain box.

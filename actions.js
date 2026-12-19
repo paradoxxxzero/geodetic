@@ -225,7 +225,9 @@ export const setBoxColor = hex => {
   const color = hexRgb(hex)
   selected.forEach(box => {
     box.color = color
-    box.mesh.material.color.fromArray(color)
+    // The face colour is baked into the label texture, so a change re-builds
+    // the box instead of tinting the (now white) material.
+    rebuildBox(box)
   })
   render()
 }
@@ -534,6 +536,7 @@ const cloneBox = (box, du, dv) => {
     center: xy([u + du, v + dv]),
     color: [...box.color],
     fontSize: box.fontSize ?? 256,
+    textColor: box.textColor ? [...box.textColor] : undefined,
   }
   addBox(copy)
   return copy
@@ -579,6 +582,7 @@ export const copySelected = () => {
     chart: chartOf(box.center),
     color: [...box.color],
     fontSize: box.fontSize ?? 256,
+    textColor: box.textColor ? [...box.textColor] : undefined,
   }))
 }
 
