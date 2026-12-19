@@ -8,6 +8,7 @@ import {
   set,
   applyCanvasTheme,
   onThemeChange,
+  syncLineResolution,
 } from './render'
 import { rebuildLinkLabels } from './link'
 import { initTheme } from './theme'
@@ -39,6 +40,7 @@ const size = () => {
   camera.zoom = Math.min(1, width / height)
   camera.updateProjectionMatrix()
   renderer.setSize(width, height)
+  syncLineResolution(width, height)
   render()
 }
 

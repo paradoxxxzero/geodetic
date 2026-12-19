@@ -2,11 +2,9 @@ import {
   BufferGeometry,
   BufferAttribute,
   StreamDrawUsage,
-  LineBasicMaterial,
   MeshBasicMaterial,
   ConeGeometry,
   Color,
-  LineSegments,
   Mesh,
   Vector3,
   DoubleSide,
@@ -15,6 +13,9 @@ import {
   LinearMipmapLinearFilter,
   SRGBColorSpace,
 } from 'three'
+import { Line2 } from 'three/examples/jsm/lines/Line2'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry'
+import { createLineMaterial } from './lines'
 import { curve, curveCount, getPoints } from './math'
 import { makeTextTexture, scene, renderer } from './render'
 import { links } from './objects'
@@ -89,26 +90,22 @@ export const ensureLinkLabel = link => {
 }
 
 export const createLink = link => {
-  const positions = new Float32Array(3 * COUNT)
-  const geometry = new BufferGeometry()
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(positions, 3).setUsage(StreamDrawUsage)
-  )
-  const index = []
-  for (let i = 1; i < COUNT; i++) {
-    index.push(i - 1, i)
-  }
-  geometry.setIndex(index)
-  geometry.setDrawRange(0, index.length)
+  // LineGeometry stores one (start, end) pair per segment in an interleaved
+  // buffer; allocate it once from a zeroed point list and rewrite it in place
+  // on every update.
+  const geometry = new LineGeometry()
+  geometry.setPositions(new Float32Array(3 * COUNT))
+  geometry.attributes.instanceStart.data.setUsage(StreamDrawUsage)
 
-  const material = new LineBasicMaterial({
-    linewidth: 4,
-    color: new Color('#000000'),
+  // transparent: true keeps the line in the transparent pass, after the
+  // backdrop; an opaque line would be painted before it and washed out by
+  // the surface alpha.
+  const material = createLineMaterial(new Color('#000000'), {
+    transparent: true,
     depthWrite: false,
   })
 
-  const line = new LineSegments(geometry, material)
+  const line = new Line2(geometry, material)
   line.renderOrder = 2
 
   link.line = line
@@ -116,6 +113,7 @@ export const createLink = link => {
     new ConeGeometry(ARROW_RADIUS, ARROW_LENGTH, 10),
     new MeshBasicMaterial({
       color: new Color('#000000'),
+      transparent: true,
       depthTest: false,
       depthWrite: false,
     })
@@ -129,17 +127,28 @@ export const createLink = link => {
 
 export const updateLink = link => {
   const { line, boxes } = link
-  const positions = line.geometry.attributes.position.array
   const p1p2 = curve(boxes[0].center, boxes[1].center, LINK_PRECISION)
 
-  for (let i = 0; i < p1p2.length; i++) {
+  // Rewrite the interleaved (start, end) pairs in place: segment i lives at
+  // i * 6, start at offset 0 and end at offset 3.
+  const segments = line.geometry.attributes.instanceStart.data.array
+  for (let i = 0; i < COUNT - 1; i++) {
     const [x, y, z] = p1p2[i]
-    positions[i * 3] = x
-    positions[i * 3 + 1] = y
-    positions[i * 3 + 2] = z
+    const [nx, ny, nz] = p1p2[i + 1]
+    const at = i * 6
+    segments[at] = x
+    segments[at + 1] = y
+    segments[at + 2] = z
+    segments[at + 3] = nx
+    segments[at + 4] = ny
+    segments[at + 5] = nz
   }
 
-  line.geometry.attributes.position.needsUpdate = true
+  line.geometry.attributes.instanceStart.data.needsUpdate = true
+  // computeBoundingSphere() only refreshes the box when it is null, and
+  // setPositions() created it from the zeroed allocation; recompute both so
+  // culling and raycasting see the current extent.
+  line.geometry.computeBoundingBox()
   line.geometry.computeBoundingSphere()
 
   const selected = link.selected || boxes.every(box => box.selected)

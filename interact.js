@@ -1,12 +1,8 @@
 import interact from 'interactjs'
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Line,
-  LineBasicMaterial,
-  Vector2,
-  Vector3,
-} from 'three'
+import { Vector2, Vector3 } from 'three'
+import { Line2 } from 'three/examples/jsm/lines/Line2'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry'
+import { createLineMaterial } from './lines'
 import {
   addBoxAt,
   editBox,
@@ -159,13 +155,13 @@ export const interactions = () => {
 
   // Shift+drag from a box draws a preview and links on release.
   let linkSource = null
-  const linkPreview = new Line(
-    new BufferGeometry(),
-    new LineBasicMaterial({ color: selectionColor, depthTest: false })
-  )
-  linkPreview.geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array(6), 3)
+  // One segment: the interleaved (start, end) buffer is exactly the six
+  // floats updateLinkPreview() writes.
+  const previewGeometry = new LineGeometry()
+  previewGeometry.setPositions(new Float32Array(6))
+  const linkPreview = new Line2(
+    previewGeometry,
+    createLineMaterial(selectionColor, { transparent: true, depthTest: false })
   )
   linkPreview.visible = false
   linkPreview.renderOrder = 3
@@ -177,14 +173,15 @@ export const interactions = () => {
     const target = hits.length
       ? hits[0].point
       : new Vector3(...linkSource.center)
-    const pos = linkPreview.geometry.attributes.position.array
+    const pos = linkPreview.geometry.attributes.instanceStart.data.array
     pos[0] = linkSource.center[0]
     pos[1] = linkSource.center[1]
     pos[2] = linkSource.center[2]
     pos[3] = target.x
     pos[4] = target.y
     pos[5] = target.z
-    linkPreview.geometry.attributes.position.needsUpdate = true
+    linkPreview.geometry.attributes.instanceStart.data.needsUpdate = true
+    linkPreview.geometry.computeBoundingBox()
     linkPreview.geometry.computeBoundingSphere()
     linkPreview.visible = true
     render()

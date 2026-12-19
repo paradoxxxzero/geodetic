@@ -80,6 +80,17 @@ export const onThemeChange = listener => {
   themeListener = listener
 }
 
+// LineMaterial widths are screen pixels scaled by its resolution uniform, so
+// every line material has to follow the canvas size. The scene is tiny; a
+// traverse on resize is cheaper than keeping a registry in sync with disposal.
+export const syncLineResolution = (width, height) => {
+  scene.traverse(object => {
+    if (object.material?.isLineMaterial) {
+      object.material.resolution.set(width, height)
+    }
+  })
+}
+
 export const applyCanvasTheme = () => {
   const colors = canvasColors[canvasTheme]
   scene.background = new Color(colors.background)

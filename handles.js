@@ -2,13 +2,10 @@
 // corner/edge resize (free 2-axis), a rotate handle and a link handle.
 // Handles are DOM overlays positioned by projecting the box's geodesic
 // corners each frame; dragging them edits the box in its local tangent frame.
-import {
-  Vector3,
-  Line,
-  BufferGeometry,
-  BufferAttribute,
-  LineBasicMaterial,
-} from 'three'
+import { Vector3 } from 'three'
+import { Line2 } from 'three/examples/jsm/lines/Line2'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry'
+import { createLineMaterial } from './lines'
 import { boxes } from './objects'
 import { camera, getMode, raycaster, render, scene } from './render'
 import { connectBoxes, surfaceAtScreen } from './actions'
@@ -67,13 +64,13 @@ const ensurePreview = () => {
   if (preview) {
     return preview
   }
-  preview = new Line(
-    new BufferGeometry(),
-    new LineBasicMaterial({ color: selectionColor, depthTest: false })
-  )
-  preview.geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array(6), 3)
+  // One segment: the interleaved (start, end) buffer is exactly the six
+  // floats updatePreview() writes.
+  const geometry = new LineGeometry()
+  geometry.setPositions(new Float32Array(6))
+  preview = new Line2(
+    geometry,
+    createLineMaterial(selectionColor, { transparent: true, depthTest: false })
   )
   preview.visible = false
   preview.renderOrder = 3
@@ -90,14 +87,15 @@ const updatePreview = (from, x, y) => {
   raycaster.setFromCamera(p, camera)
   const hit = raycaster.intersectObject(surface)
   const target = hit.length ? hit[0].point : new Vector3(...from)
-  const pos = line.geometry.attributes.position.array
+  const pos = line.geometry.attributes.instanceStart.data.array
   pos[0] = from[0]
   pos[1] = from[1]
   pos[2] = from[2]
   pos[3] = target.x
   pos[4] = target.y
   pos[5] = target.z
-  line.geometry.attributes.position.needsUpdate = true
+  line.geometry.attributes.instanceStart.data.needsUpdate = true
+  line.geometry.computeBoundingBox()
   line.geometry.computeBoundingSphere()
   line.visible = true
 }

@@ -123,6 +123,8 @@ diagram. Undo/redo covers diagram edits (not view-only toggles).
 - `math.js` — the model, translations/rotations, geodesics and chart conversions
 - `surface.js` — the backdrop: shaded quadric sheet and coordinate grid in one shader
 - `box.js`, `link.js` — geodesic geometry, updated in place each render
+- `lines.js` — shared `Line2` material factory; links and borders are fat
+  screen-space lines whose width survives WebGL's 1px `linewidth` limit
 - `objects.js` — the five demo boxes and three links
 - `render.js`, `main.js` — Three.js setup, scene lifecycle, resize handling
 - `interact.js` — pointer, touch and keyboard interaction

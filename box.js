@@ -3,8 +3,6 @@ import {
   BufferAttribute,
   StreamDrawUsage,
   DoubleSide,
-  LineBasicMaterial,
-  LineSegments,
   Mesh,
   Color,
   MeshBasicMaterial,
@@ -13,6 +11,9 @@ import {
   LinearMipmapLinearFilter,
   SRGBColorSpace,
 } from 'three'
+import { Line2 } from 'three/examples/jsm/lines/Line2'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry'
+import { createLineMaterial } from './lines'
 import { curve, curveCount, getPoints, surfacePoint } from './math'
 import { makeTextTexture, scene, renderer } from './render'
 import { boxes } from './objects'
@@ -82,19 +83,12 @@ export const createBox = box => {
   geometry.setIndex(index)
   geometry.setDrawRange(0, index.length)
 
-  const linePositions = new Float32Array(3 * 4 * EDGE)
-  const lineGeometry = new BufferGeometry()
-  lineGeometry.setAttribute(
-    'position',
-    new BufferAttribute(linePositions, 3).setUsage(StreamDrawUsage)
-  )
-  const lineIndex = []
-  for (let k = 1; k < 4 * EDGE; k++) {
-    lineIndex.push(k - 1, k)
-  }
-  lineIndex.push(4 * EDGE - 1, 0)
-  lineGeometry.setIndex(lineIndex)
-  lineGeometry.setDrawRange(0, lineIndex.length)
+  // The border is a closed loop of the four edges with the shared corners
+  // dropped (zero-length segments would break Line2's quad expansion):
+  // 4 * EDGE - 3 distinct points, plus the first one repeated to close it.
+  const lineGeometry = new LineGeometry()
+  lineGeometry.setPositions(new Float32Array(3 * (4 * EDGE - 2)))
+  lineGeometry.attributes.instanceStart.data.setUsage(StreamDrawUsage)
 
   // Boxes all live on the same surface, so depth cannot order them reliably;
   // updateLayers() assigns a stable paint order before each render.
@@ -115,9 +109,7 @@ export const createBox = box => {
   material.map.magFilter = LinearFilter
   material.map.generateMipmaps = true
   material.map.anisotropy = renderer.capabilities.getMaxAnisotropy()
-  const lineMaterial = new LineBasicMaterial({
-    linewidth: 4,
-    color: new Color('#000000'),
+  const lineMaterial = createLineMaterial(new Color('#000000'), {
     transparent: true,
     opacity: 1,
     depthTest: false,
@@ -125,7 +117,7 @@ export const createBox = box => {
   })
 
   const boxMesh = new Mesh(geometry, material)
-  const boxLine = new LineSegments(lineGeometry, lineMaterial)
+  const boxLine = new Line2(lineGeometry, lineMaterial)
   boxMesh.add(boxLine)
 
   box.mesh = boxMesh
@@ -138,7 +130,6 @@ export const updateBox = box => {
 
   const positions = mesh.geometry.attributes.position.array
   const uvs = mesh.geometry.attributes.uv.array
-  const linePositions = line.geometry.attributes.position.array
 
   const [p1, p2, p3, p4] = points
   const p1p2 = curve(p1, p2, BOX_PRECISION)
@@ -147,12 +138,23 @@ export const updateBox = box => {
   const p4p1 = curve(p4, p1, BOX_PRECISION)
   const p4p3 = [...p3p4].reverse()
 
-  const borders = p1p2.concat(p2p3).concat(p3p4).concat(p4p1)
+  // Drop the duplicated corner where consecutive edges meet, then close the
+  // loop by pairing the last point with the first.
+  const borders = p1p2
+    .concat(p2p3.slice(1))
+    .concat(p3p4.slice(1))
+    .concat(p4p1.slice(1))
+  const segments = line.geometry.attributes.instanceStart.data.array
   for (let k = 0; k < borders.length; k++) {
     const [x, y, z] = borders[k]
-    linePositions[k * 3] = x
-    linePositions[k * 3 + 1] = y
-    linePositions[k * 3 + 2] = z
+    const [nx, ny, nz] = borders[(k + 1) % borders.length]
+    const at = k * 6
+    segments[at] = x
+    segments[at + 1] = y
+    segments[at + 2] = z
+    segments[at + 3] = nx
+    segments[at + 4] = ny
+    segments[at + 5] = nz
   }
 
   for (let i = 0; i < EDGE; i++) {
@@ -171,7 +173,10 @@ export const updateBox = box => {
   mesh.geometry.attributes.position.needsUpdate = true
   mesh.geometry.attributes.uv.needsUpdate = true
   mesh.geometry.computeBoundingSphere()
-  line.geometry.attributes.position.needsUpdate = true
+  line.geometry.attributes.instanceStart.data.needsUpdate = true
+  // The box bounds come from the zeroed allocation in setPositions(); refresh
+  // them with the positions so culling and raycasting see the real extent.
+  line.geometry.computeBoundingBox()
   line.geometry.computeBoundingSphere()
 
   line.material.color.set(
