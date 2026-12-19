@@ -11,9 +11,8 @@ import {
   LinearMipmapLinearFilter,
   SRGBColorSpace,
 } from 'three'
-import { Line2 } from 'three/examples/jsm/lines/Line2'
-import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry'
-import { createLineMaterial } from './lines'
+import { createRibbonGeometry, fillRibbon } from './ribbon'
+import { createStrokeMaterial, getLineWidth } from './lines'
 import { curve, curveCount, getPoints, surfacePoint } from './math'
 import { makeTextTexture, scene, renderer } from './render'
 import { boxes } from './objects'
@@ -23,6 +22,8 @@ import { canvasColors, canvasTheme, selectionColor } from './theme'
 const BOX_PRECISION = 1 / 25
 const EDGE = curveCount(BOX_PRECISION)
 const FIRST_LAYER = 10
+// Corner indices in the deduped border loop: p1, p2, p3, p4.
+const BOX_CORNERS = [0, EDGE - 1, 2 * (EDGE - 1), 3 * (EDGE - 1)]
 
 // Paint order: unselected boxes keep their creation order, then every selected
 // face rises above all unselected boxes, and selected borders sit on top.
@@ -83,12 +84,14 @@ export const createBox = box => {
   geometry.setIndex(index)
   geometry.setDrawRange(0, index.length)
 
-  // The border is a closed loop of the four edges with the shared corners
-  // dropped (zero-length segments would break Line2's quad expansion):
-  // 4 * EDGE - 3 distinct points, plus the first one repeated to close it.
-  const lineGeometry = new LineGeometry()
-  lineGeometry.setPositions(new Float32Array(3 * (4 * EDGE - 2)))
-  lineGeometry.attributes.instanceStart.data.setUsage(StreamDrawUsage)
+  // The border is a closed ribbon loop of the four edges with the shared
+  // corners dropped; fans at the four corners keep the joins round at any
+  // width.
+  const lineGeometry = createRibbonGeometry({
+    samples: 4 * EDGE - 3,
+    closed: true,
+    fans: BOX_CORNERS,
+  })
 
   // Boxes all live on the same surface, so depth cannot order them reliably;
   // updateLayers() assigns a stable paint order before each render.
@@ -109,15 +112,10 @@ export const createBox = box => {
   material.map.magFilter = LinearFilter
   material.map.generateMipmaps = true
   material.map.anisotropy = renderer.capabilities.getMaxAnisotropy()
-  const lineMaterial = createLineMaterial(new Color('#000000'), {
-    transparent: true,
-    opacity: 1,
-    depthTest: false,
-    depthWrite: false,
-  })
+  const lineMaterial = createStrokeMaterial('#000000')
 
   const boxMesh = new Mesh(geometry, material)
-  const boxLine = new Line2(lineGeometry, lineMaterial)
+  const boxLine = new Mesh(lineGeometry, lineMaterial)
   boxMesh.add(boxLine)
 
   box.mesh = boxMesh
@@ -138,24 +136,17 @@ export const updateBox = box => {
   const p4p1 = curve(p4, p1, BOX_PRECISION)
   const p4p3 = [...p3p4].reverse()
 
-  // Drop the duplicated corner where consecutive edges meet, then close the
-  // loop by pairing the last point with the first.
+  // Drop the duplicated corner where consecutive edges meet; the ribbon
+  // closes the loop itself and fans the four corners.
   const borders = p1p2
     .concat(p2p3.slice(1))
     .concat(p3p4.slice(1))
     .concat(p4p1.slice(1))
-  const segments = line.geometry.attributes.instanceStart.data.array
-  for (let k = 0; k < borders.length; k++) {
-    const [x, y, z] = borders[k]
-    const [nx, ny, nz] = borders[(k + 1) % borders.length]
-    const at = k * 6
-    segments[at] = x
-    segments[at + 1] = y
-    segments[at + 2] = z
-    segments[at + 3] = nx
-    segments[at + 4] = ny
-    segments[at + 5] = nz
-  }
+  fillRibbon(line.geometry, borders, {
+    halfWidth: getLineWidth() / 2,
+    closed: true,
+    fanIndices: BOX_CORNERS,
+  })
 
   for (let i = 0; i < EDGE; i++) {
     const pco = curve(p1p2[i], p4p3[i], BOX_PRECISION)
@@ -173,11 +164,6 @@ export const updateBox = box => {
   mesh.geometry.attributes.position.needsUpdate = true
   mesh.geometry.attributes.uv.needsUpdate = true
   mesh.geometry.computeBoundingSphere()
-  line.geometry.attributes.instanceStart.data.needsUpdate = true
-  // The box bounds come from the zeroed allocation in setPositions(); refresh
-  // them with the positions so culling and raycasting see the real extent.
-  line.geometry.computeBoundingBox()
-  line.geometry.computeBoundingSphere()
 
   line.material.color.set(
     box.selected

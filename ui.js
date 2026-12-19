@@ -31,6 +31,7 @@ import {
   toggleGrid,
   toggleSurface,
   changeGridSpacing,
+  changeLineWidth,
   toggleFogView,
   setBoxColor,
   setBoxFontSize,
@@ -49,6 +50,7 @@ import {
   changeCurvature,
 } from './actions'
 import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
+import { getLineWidth } from './lines'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -181,6 +183,19 @@ export const initUi = () => {
   spacingValue.addEventListener('click', () =>
     changeGridSpacing(getGridSpacing(), true)
   )
+  // Stroke width in world units: the ribbons scale with zoom like the
+  // geometry they outline, so this is a size on the surface, not on screen.
+  const widthSlider = el('input')
+  widthSlider.type = 'range'
+  widthSlider.min = '0.002'
+  widthSlider.max = '0.05'
+  widthSlider.step = '0.001'
+  widthSlider.title = 'Stroke width in world units (links and box borders)'
+  widthSlider.className = 'tool-slider'
+  widthSlider.addEventListener('input', () =>
+    changeLineWidth(Number(widthSlider.value))
+  )
+  const widthValue = el('span', 'tool-value', '0.010')
 
   const fileInput = el('input')
   fileInput.type = 'file'
@@ -229,6 +244,8 @@ export const initUi = () => {
     gridButton,
     spacingSlider,
     spacingValue,
+    widthSlider,
+    widthValue,
     surfaceButton,
     button('Fog', 'Toggle fog (f)', toggleFogView),
     button('Reset', 'Reset selected boxes orientation (r)', resetOrientation),
@@ -423,6 +440,10 @@ export const initUi = () => {
       spacingSlider.value = String(getGridSpacing())
     }
     spacingValue.textContent = getGridSpacing().toFixed(2)
+    if (document.activeElement !== widthSlider) {
+      widthSlider.value = String(getLineWidth())
+    }
+    widthValue.textContent = getLineWidth().toFixed(3)
     gridButton.classList.toggle('active', getGridEnabled())
     surfaceButton.classList.toggle('active', getSurfaceShading())
     curvatureButton.textContent = [-1, 0, 1].some(

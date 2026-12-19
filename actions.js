@@ -29,6 +29,7 @@ import {
   setSurfaceShading,
   setGridSpacing,
 } from './surface'
+import { setLineWidth } from './lines'
 import { askText } from './dialog'
 import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
@@ -198,6 +199,12 @@ export const toggleSurface = () => {
 // the readout) hands it back to the curvature-following default.
 export const changeGridSpacing = (value, auto = false) => {
   setGridSpacing(value, auto)
+  render()
+}
+
+// Stroke width is world units; every ribbon reads it on the next update.
+export const changeLineWidth = value => {
+  setLineWidth(value)
   render()
 }
 

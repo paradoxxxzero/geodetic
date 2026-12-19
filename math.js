@@ -342,6 +342,15 @@ export const curve = (p, q, curveStep, c = curvature, reverse = false) => {
   return points.map(point => fromUnit(point, c))
 }
 
+// Outward normal of the quadric k(x²+y²)+z²=1 at a surface point: the
+// gradient (kx, ky, z), normalised. Used by the stroke ribbons to offset
+// along the surface instead of in screen space.
+export const surfaceNormal = (point, c = curvature) => {
+  const n = [c * point[0], c * point[1], point[2]]
+  const len = Math.hypot(n[0], n[1], n[2]) || 1
+  return [n[0] / len, n[1] / len, n[2] / len]
+}
+
 export const normalize = (point, c = curvature) => {
   if (c === 0) {
     return [point[0] / point[2], point[1] / point[2], 1]

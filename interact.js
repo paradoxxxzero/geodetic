@@ -1,8 +1,7 @@
 import interact from 'interactjs'
-import { Vector2, Vector3 } from 'three'
-import { Line2 } from 'three/examples/jsm/lines/Line2'
-import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry'
-import { createLineMaterial } from './lines'
+import { Mesh, Vector2, Vector3 } from 'three'
+import { createRibbonGeometry, fillRibbon } from './ribbon'
+import { createStrokeMaterial, getLineWidth } from './lines'
 import {
   addBoxAt,
   editBox,
@@ -155,13 +154,15 @@ export const interactions = () => {
 
   // Shift+drag from a box draws a preview and links on release.
   let linkSource = null
-  // One segment: the interleaved (start, end) buffer is exactly the six
-  // floats updateLinkPreview() writes.
-  const previewGeometry = new LineGeometry()
-  previewGeometry.setPositions(new Float32Array(6))
-  const linkPreview = new Line2(
+  // One segment with round caps at both ends.
+  const previewGeometry = createRibbonGeometry({
+    samples: 2,
+    closed: false,
+    fans: [0, 1],
+  })
+  const linkPreview = new Mesh(
     previewGeometry,
-    createLineMaterial(selectionColor, { transparent: true, depthTest: false })
+    createStrokeMaterial(selectionColor)
   )
   linkPreview.visible = false
   linkPreview.renderOrder = 3
@@ -173,16 +174,15 @@ export const interactions = () => {
     const target = hits.length
       ? hits[0].point
       : new Vector3(...linkSource.center)
-    const pos = linkPreview.geometry.attributes.instanceStart.data.array
-    pos[0] = linkSource.center[0]
-    pos[1] = linkSource.center[1]
-    pos[2] = linkSource.center[2]
-    pos[3] = target.x
-    pos[4] = target.y
-    pos[5] = target.z
-    linkPreview.geometry.attributes.instanceStart.data.needsUpdate = true
-    linkPreview.geometry.computeBoundingBox()
-    linkPreview.geometry.computeBoundingSphere()
+    fillRibbon(
+      linkPreview.geometry,
+      [linkSource.center, [target.x, target.y, target.z]],
+      {
+        halfWidth: getLineWidth() / 2,
+        closed: false,
+        fanIndices: [0, 1],
+      }
+    )
     linkPreview.visible = true
     render()
   }

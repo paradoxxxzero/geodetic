@@ -13,9 +13,8 @@ import {
   LinearMipmapLinearFilter,
   SRGBColorSpace,
 } from 'three'
-import { Line2 } from 'three/examples/jsm/lines/Line2'
-import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry'
-import { createLineMaterial } from './lines'
+import { createRibbonGeometry, fillRibbon } from './ribbon'
+import { createStrokeMaterial, getLineWidth } from './lines'
 import { curve, curveCount, getPoints } from './math'
 import { makeTextTexture, scene, renderer } from './render'
 import { links } from './objects'
@@ -90,22 +89,16 @@ export const ensureLinkLabel = link => {
 }
 
 export const createLink = link => {
-  // LineGeometry stores one (start, end) pair per segment in an interleaved
-  // buffer; allocate it once from a zeroed point list and rewrite it in place
-  // on every update.
-  const geometry = new LineGeometry()
-  geometry.setPositions(new Float32Array(3 * COUNT))
-  geometry.attributes.instanceStart.data.setUsage(StreamDrawUsage)
-
-  // transparent: true keeps the line in the transparent pass, after the
-  // backdrop; an opaque line would be painted before it and washed out by
-  // the surface alpha.
-  const material = createLineMaterial(new Color('#000000'), {
-    transparent: true,
-    depthWrite: false,
+  // Open ribbon along the geodesic; fans at the two ends round the caps
+  // (they sit under the boxes anyway).
+  const geometry = createRibbonGeometry({
+    samples: COUNT,
+    closed: false,
+    fans: [0, COUNT - 1],
   })
+  const material = createStrokeMaterial('#000000')
 
-  const line = new Line2(geometry, material)
+  const line = new Mesh(geometry, material)
   line.renderOrder = 2
 
   link.line = line
@@ -129,27 +122,11 @@ export const updateLink = link => {
   const { line, boxes } = link
   const p1p2 = curve(boxes[0].center, boxes[1].center, LINK_PRECISION)
 
-  // Rewrite the interleaved (start, end) pairs in place: segment i lives at
-  // i * 6, start at offset 0 and end at offset 3.
-  const segments = line.geometry.attributes.instanceStart.data.array
-  for (let i = 0; i < COUNT - 1; i++) {
-    const [x, y, z] = p1p2[i]
-    const [nx, ny, nz] = p1p2[i + 1]
-    const at = i * 6
-    segments[at] = x
-    segments[at + 1] = y
-    segments[at + 2] = z
-    segments[at + 3] = nx
-    segments[at + 4] = ny
-    segments[at + 5] = nz
-  }
-
-  line.geometry.attributes.instanceStart.data.needsUpdate = true
-  // computeBoundingSphere() only refreshes the box when it is null, and
-  // setPositions() created it from the zeroed allocation; recompute both so
-  // culling and raycasting see the current extent.
-  line.geometry.computeBoundingBox()
-  line.geometry.computeBoundingSphere()
+  fillRibbon(line.geometry, p1p2, {
+    halfWidth: getLineWidth() / 2,
+    closed: false,
+    fanIndices: [0, COUNT - 1],
+  })
 
   const selected = link.selected || boxes.every(box => box.selected)
   line.material.color.set(

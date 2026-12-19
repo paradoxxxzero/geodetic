@@ -13,6 +13,7 @@ import {
   setGridEnabled,
   setGridSpacing,
 } from './surface'
+import { getLineWidth, setLineWidth, LINE_WIDTH_DEFAULT } from './lines'
 
 export const snapshot = () => ({
   version: 1,
@@ -21,6 +22,7 @@ export const snapshot = () => ({
   surfaceVisible: getSurfaceShading(),
   gridSpacing: getGridSpacing(),
   gridSpacingAuto: getGridSpacingAuto(),
+  lineWidth: getLineWidth(),
   fogEnabled: Boolean(scene?.fog),
   boxes: boxes.map(box => ({
     text: box.text,
@@ -55,6 +57,10 @@ export const restore = data => {
 
   clearScene()
   setCurvature(Number.isFinite(data.curvature) ? data.curvature : -1)
+  // Before set(): the ribbons built there read the width on creation.
+  setLineWidth(
+    Number.isFinite(data.lineWidth) ? data.lineWidth : LINE_WIDTH_DEFAULT
+  )
 
   data.boxes.forEach(box => {
     boxes.push({

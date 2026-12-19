@@ -107,7 +107,9 @@ curvature group holds a canonical `H`/`E`/`S`-style cycle button plus a slider
 parameter with a scaled step. The grid group holds a spacing slider in chart
 units: until you drag it the spacing follows the curvature (the spherical chart
 is a unit disk, the hyperbolic one is wide), and clicking the readout hands it
-back. The `?` button lists shortcuts. When something is
+back. A stroke-width slider sets the world-space width of every link and box
+border, so the lines scale with zoom like the geometry they outline. The `?`
+button lists shortcuts. When something is
 selected, an inspector panel appears on the right with the box text, colour and
 font size, plus a link colour (applied to selected links, or to all links when
 none is selected).
@@ -123,8 +125,12 @@ diagram. Undo/redo covers diagram edits (not view-only toggles).
 - `math.js` — the model, translations/rotations, geodesics and chart conversions
 - `surface.js` — the backdrop: shaded quadric sheet and coordinate grid in one shader
 - `box.js`, `link.js` — geodesic geometry, updated in place each render
-- `lines.js` — shared `Line2` material factory; links and borders are fat
-  screen-space lines whose width survives WebGL's 1px `linewidth` limit
+- `ribbon.js` — world-space stroke ribbons: the centreline offset along the
+  in-surface perpendicular with round fans at corners/ends, so borders and
+  links stay connected at any width and any camera angle
+- `lines.js` — shared stroke-width state and material factory; the width is in
+  world units (a toolbar slider), so strokes scale with zoom like the geometry
+  they outline
 - `objects.js` — the five demo boxes and three links
 - `render.js`, `main.js` — Three.js setup, scene lifecycle, resize handling
 - `interact.js` — pointer, touch and keyboard interaction
