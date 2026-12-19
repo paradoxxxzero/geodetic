@@ -160,7 +160,9 @@ or for Graphviz load directly.
 - `shapes.js` — Graphviz-style box outlines mapped onto the quadric, ear-clipped
   faces and the DOT shape mapping. The local tessellation (outline, corner
   fans, triangles, UVs) is cached per shape name, so boxes that share a shape
-  share one triangulation instead of re-running the O(n²) ear clip per box
+  share one triangulation instead of re-running the O(n²) ear clip per box. The
+  label texture maps onto the largest centred square inscribed in the outline,
+  so the text stays centred, undistorted and entirely inside every shape
 - `arrow.js` — the six arrowhead styles and the placement maths that walks the
   link geodesic out of the target box (projected onto the box's own plane) so
   each head sits just outside the border it points at

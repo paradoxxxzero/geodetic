@@ -208,19 +208,65 @@ export const earClip = outline => {
   return tris
 }
 
-// UVs for the face: the outline's bounding box maps onto the full text
-// texture, so the label stays centred in every shape.
-export const shapeUVs = outline => {
-  const xs = outline.map(([x]) => x)
-  const ys = outline.map(([, y]) => y)
-  const minX = Math.min(...xs)
-  const maxX = Math.max(...xs)
-  const minY = Math.min(...ys)
-  const maxY = Math.max(...ys)
-  const spanX = maxX - minX || 1
-  const spanY = maxY - minY || 1
-  return outline.flatMap(([x, y]) => [(x - minX) / spanX, (y - minY) / spanY])
+// Ray-casting point-in-polygon test.
+const pointInPolygon = ([x, y], outline) => {
+  let inside = false
+  const n = outline.length
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const [xi, yi] = outline[i]
+    const [xj, yj] = outline[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside
+    }
+  }
+  return inside
 }
+
+// The centred square [-p, p]² fits the outline when its four edges stay inside.
+// Sampling the edges (not just the corners) keeps the concave shapes (folder,
+// tab) honest: their notch can cut a centred square the corners would miss.
+const squareFits = (p, outline) => {
+  const steps = 4
+  for (let i = 0; i <= steps; i++) {
+    const t = -p + (2 * p * i) / steps
+    if (
+      !pointInPolygon([t, p], outline) ||
+      !pointInPolygon([t, -p], outline) ||
+      !pointInPolygon([p, t], outline) ||
+      !pointInPolygon([-p, t], outline)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+// Half-side of the largest centred square that fits the outline, by binary
+// search. Mapping the text texture onto this square (see shapeUVs) is what
+// keeps the label entirely inside tapering shapes: the bounding box would let
+// a wide label hang over a triangle's or diamond's sloped sides.
+const inscribedSquare = outline => {
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2
+    if (squareFits(mid, outline)) {
+      lo = mid
+    } else {
+      hi = mid
+    }
+  }
+  return lo
+}
+
+// UVs for the face: the largest centred inscribed square maps onto the full
+// text texture. The square is centred and axis-aligned, and its world aspect
+// equals the texture's (the box is sized from the texture), so the label stays
+// centred, undistorted, and — because the square is inside the outline — the
+// whole label is visible in every shape. Outline vertices outside the square
+// sample the texture's clamped margin, which is the face colour.
+export const shapeUVs = (outline, p) =>
+  outline.flatMap(([x, y]) => [(x + p) / (2 * p), (y + p) / (2 * p)])
 
 // The local-space tessellation — outline, corner fans, ear-clipped triangles
 // and UVs — is a pure function of the shape name, so every box with the same
@@ -235,7 +281,7 @@ export const shapeTessellation = shape => {
       outline,
       fans: cornerFans(outline),
       tris: earClip(outline),
-      uvs: shapeUVs(outline),
+      uvs: shapeUVs(outline, inscribedSquare(outline)),
     }
     tessellationCache.set(shape, cached)
   }
