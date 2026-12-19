@@ -229,10 +229,13 @@ const onDragMove = event => {
     drag.totalScreenAngle += delta
     // The screen angle only drives the amount; the turn itself is a rigid
     // surface isometry about the grab-time centre, so the box stays on the
-    // quadric and undeformed at any position and curvature.
+    // quadric and undeformed at any position and curvature. Rect boxes read
+    // the spun corners; box.spin carries the same angle for the shapes that
+    // rebuild from their local tessellation (see updateBox).
     box.points = drag.orig.map(point =>
       curvatureSpin([...point], drag.origCenter, drag.totalScreenAngle)
     )
+    box.spin = drag.totalScreenAngle
     updateBox(box)
     render()
     return

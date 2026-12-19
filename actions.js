@@ -157,6 +157,8 @@ export const resetOrientation = () => {
   record()
   selected.forEach(box => {
     box.points = getPoints(box.center, box.width, box.height)
+    // Non-rect shapes read their rotation from box.spin, not their points.
+    box.spin = 0
   })
   render()
 }

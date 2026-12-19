@@ -9,6 +9,7 @@ import {
   curveCount,
   surfacePoint,
   curvatureSizeScale,
+  curvatureSpin,
 } from './math'
 import {
   boxShape,
@@ -158,6 +159,11 @@ export const createBox = box => {
   // The shape the geometry was actually built with; rebuildBox() compares
   // against it to decide whether the old outline may be rescaled.
   box.shapeBuilt = box.shape
+  // Rotation about the surface normal at the centre, in radians. Rectangular
+  // boxes carry it in their (spun) corner points; every other shape rebuilds
+  // from the local tessellation and reads this angle in updateBox(). ??= keeps
+  // a rebuilt box's rotation; a shape change resets it (see rebuildBox).
+  box.spin ??= 0
   // Boxes carry no font of their own by default: the label falls back to the
   // selected style's font (canvasFont), so a palette change re-skins the
   // typography along with the colours. An explicit font — the inspector, a DOT
@@ -300,20 +306,30 @@ export const updateBox = box => {
       s === 1
         ? [x, y, z]
         : [cx + s * (x - cx), cy + s * (y - cy), cz + s * (z - cz)]
-    const face = outlinePoints(
-      box.shape,
-      box.center,
-      box.width,
-      box.height,
-      box.faceMesh.verts
-    ).map(fit)
-    const loop = outlinePoints(
-      box.shape,
-      box.center,
-      box.width,
-      box.height,
-      box.borderMesh.verts
-    ).map(fit)
+    // Rotation about the centre is a surface spin; this branch rebuilds from
+    // the local tessellation (box.points is not read), so the angle is applied
+    // to the mapped points. Done before the wobble so the stroke follows the
+    // rotated silhouette.
+    const spun = pts =>
+      box.spin ? pts.map(p => curvatureSpin(p, box.center, box.spin)) : pts
+    const face = spun(
+      outlinePoints(
+        box.shape,
+        box.center,
+        box.width,
+        box.height,
+        box.faceMesh.verts
+      ).map(fit)
+    )
+    const loop = spun(
+      outlinePoints(
+        box.shape,
+        box.center,
+        box.width,
+        box.height,
+        box.borderMesh.verts
+      ).map(fit)
+    )
     // The face's outermost polar ring is the border loop in order, so the same
     // offsets move the face boundary with the stroke: fill and border stay
     // welded and the wobble amplitude stays free of the no-gap cap.
@@ -413,6 +429,11 @@ export const rebuildBox = box => {
   // The shape the current geometry was built with, not the (possibly just
   // changed) box.shape.
   const oldShape = box.shapeBuilt ?? boxShape(box.shape)
+  // A shape change re-derives the outline axis-aligned — the same reset a rect
+  // box gets when its corners are rebuilt — so the rotation resets with it.
+  if (oldShape !== boxShape(box.shape)) {
+    box.spin = 0
+  }
   scene.remove(box.mesh)
   scene.remove(box.line)
   disposeObject(box.mesh)

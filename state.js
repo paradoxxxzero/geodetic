@@ -35,6 +35,7 @@ export const snapshot = () => ({
     shape: box.shape ?? 'box',
     width: box.width,
     height: box.height,
+    spin: box.spin ?? 0,
     points: box.points?.map(point => [...point]),
     selected: Boolean(box.selected),
   })),
@@ -78,6 +79,9 @@ export const restore = data => {
       // default when it is missing.
       font: box.font,
       shape: boxShape(box.shape),
+      // Older saves predate the spin field; createBox() defaults a missing
+      // angle to 0.
+      spin: Number(box.spin) || 0,
       selected: Boolean(box.selected),
     })
   })
