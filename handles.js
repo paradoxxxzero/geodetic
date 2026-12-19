@@ -22,6 +22,8 @@ const MIN_SIZE = 0.05
 const MAX_SIZE = 20
 const EDGE_MIN_PX = 90 // show edge handles only when the box is big on screen
 const OUTSET = 26 // px the rotate/link handles sit outside the box
+const COLLIDE_PX = 18 // handles closer than this read as one; spread them out
+const CORNER_DIRS = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] }
 
 // Inline icons for the two action handles so rotate and link are told apart
 // at a glance (the resize handles stay plain squares). `currentColor` picks up
@@ -85,6 +87,31 @@ const extremePoint = (pts, cx, cy, dx, dy, eps) => {
     }
   })
   return [x / n, y / n]
+}
+
+// Point where the ray from (cx, cy) along (dx, dy) leaves the closed polygon,
+// or null when it never does. Used to spread the handles apart on pointed
+// shapes, where the diagonal and cardinal extremes collapse onto the same
+// vertex (a wide diamond's left vertex is extreme in both directions).
+const rayExit = (pts, cx, cy, dx, dy) => {
+  const cross2 = (ux, uy, vx, vy) => ux * vy - uy * vx
+  let best = null
+  let bestT = Infinity
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, ay] = pts[i]
+    const [bx, by] = pts[(i + 1) % pts.length]
+    const den = cross2(dx, dy, bx - ax, by - ay)
+    if (Math.abs(den) < 1e-12) {
+      continue
+    }
+    const t = cross2(ax - cx, ay - cy, bx - ax, by - ay) / den
+    const s = cross2(ax - cx, ay - cy, dx, dy) / den
+    if (t > 0 && t < bestT && s >= 0 && s <= 1) {
+      bestT = t
+      best = [cx + dx * t, cy + dy * t]
+    }
+  }
+  return best
 }
 
 // Local tangent frame (centre + width/height axes) from the corner points.
@@ -344,6 +371,29 @@ const positionHandles = box => {
     e: extremePoint(pts, cx, cy, 1, 0, eps),
     s: extremePoint(pts, cx, cy, 0, 1, eps),
     w: extremePoint(pts, cx, cy, -1, 0, eps),
+  }
+  // Pointed shapes collapse the extremes: a wide diamond's left vertex is the
+  // diagonal extreme for both nw and sw and the cardinal extreme for w, so
+  // three handles stack on one point. When any two of the eight land within a
+  // handle's width, ray-cast the corners instead: the diagonal rays leave
+  // through the middle of the sloped edges, spreading all eight out.
+  const all = [...CORNERS, ...EDGES].map(t => cornerPos[t] ?? edgePos[t])
+  let collide = false
+  for (let i = 0; i < all.length && !collide; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      if (
+        Math.hypot(all[i][0] - all[j][0], all[i][1] - all[j][1]) < COLLIDE_PX
+      ) {
+        collide = true
+        break
+      }
+    }
+  }
+  if (collide) {
+    for (const type of CORNERS) {
+      const [dx, dy] = CORNER_DIRS[type]
+      cornerPos[type] = rayExit(pts, cx, cy, dx, dy) ?? cornerPos[type]
+    }
   }
   CORNERS.forEach(type =>
     place(handles[type], cornerPos[type][0], cornerPos[type][1])
