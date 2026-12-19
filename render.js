@@ -115,13 +115,16 @@ export const makeTextTexture = (
   text,
   fontSize = 256,
   background = '#ffffff',
-  color = '#000000'
+  color = '#000000',
+  fontFamily = ''
 ) => {
   const canvas = document.createElement('canvas')
   // Sans-serif stack: the serif default read as dated on the curved faces and
-  // its thin strokes blurred at small sizes.
-  const ff =
+  // its thin strokes blurred at small sizes. A selected family (the box font)
+  // is tried first, with the system stack kept as the fallback.
+  const fallback =
     "-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+  const ff = fontFamily ? `'${fontFamily}', ${fallback}` : fallback
   // One-shot rasterisation; the CPU path also avoids GPU canvas size limits.
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.font = `${fontSize}px ${ff}`

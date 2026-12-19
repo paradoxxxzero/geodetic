@@ -36,6 +36,7 @@ import {
   setBoxColor,
   setBoxFontSize,
   setBoxShape,
+  setBoxFont,
   setLinkColor,
   setLinkLabel,
   setLinkArrowEnd,
@@ -55,6 +56,7 @@ import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 import { getLineWidth } from './lines'
 import { ARROW_STYLES, arrowStyle } from './arrow'
 import { BOX_SHAPES, boxShape } from './shapes'
+import { FONTS, DEFAULT_FONT } from './fonts'
 import { toggleForce, isForceRunning } from './force'
 
 const el = (tag, className, text) => {
@@ -455,6 +457,17 @@ export const initUi = () => {
   shapeSelect.addEventListener('change', () => setBoxShape(shapeSelect.value))
   shapeRow.append(el('label', null, 'Shape'), shapeSelect)
 
+  const fontRow = el('div', 'field-row')
+  const fontSelect = el('select', 'tool-select')
+  fontSelect.title = 'Label font'
+  FONTS.forEach(({ value, label }) => {
+    const option = el('option', null, label)
+    option.value = value
+    fontSelect.append(option)
+  })
+  fontSelect.addEventListener('change', () => setBoxFont(fontSelect.value))
+  fontRow.append(el('label', null, 'Font'), fontSelect)
+
   const linkRow = el('div', 'field-row')
   const linkInput = el('input')
   linkInput.type = 'color'
@@ -516,6 +529,7 @@ export const initUi = () => {
     colorRow,
     sizeRow,
     shapeRow,
+    fontRow,
     linkRow,
     linkLabelRow,
     tailRow,
@@ -573,6 +587,7 @@ export const initUi = () => {
     colorRow.hidden = !hasBoxes
     sizeRow.hidden = !hasBoxes
     shapeRow.hidden = !hasBoxes
+    fontRow.hidden = !hasBoxes
     linkRow.hidden = !hasLinks
     linkLabelRow.hidden = !hasLinks
     tailRow.hidden = !hasLinks
@@ -594,6 +609,10 @@ export const initUi = () => {
       shapeSelect.value = boxShape(chosenBoxes[0]?.shape ?? 'box')
     }
     shapeSelect.disabled = !hasBoxes
+    if (document.activeElement !== fontSelect) {
+      fontSelect.value = chosenBoxes[0]?.font ?? DEFAULT_FONT
+    }
+    fontSelect.disabled = !hasBoxes
     if (document.activeElement !== linkInput) {
       linkInput.value = rgbHex(
         chosenLinks[0]?.color ?? canvasColors[canvasTheme].line

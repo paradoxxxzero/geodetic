@@ -258,6 +258,20 @@ export const setBoxShape = shape => {
   render()
 }
 
+export const setBoxFont = font => {
+  const selected = selectedBoxes()
+  if (!selected.length) {
+    return
+  }
+  record()
+  selected.forEach(box => {
+    box.font = font
+    // The font is baked into the label texture, so re-rasterise the box.
+    rebuildBox(box)
+  })
+  render()
+}
+
 export const setLinkColor = hex => {
   const chosen = selectedLinks().length ? selectedLinks() : links
   if (!chosen.length) {
@@ -537,6 +551,7 @@ const cloneBox = (box, du, dv) => {
     color: [...box.color],
     fontSize: box.fontSize ?? 256,
     textColor: box.textColor ? [...box.textColor] : undefined,
+    font: box.font,
   }
   addBox(copy)
   return copy
@@ -583,6 +598,7 @@ export const copySelected = () => {
     color: [...box.color],
     fontSize: box.fontSize ?? 256,
     textColor: box.textColor ? [...box.textColor] : undefined,
+    font: box.font,
   }))
 }
 

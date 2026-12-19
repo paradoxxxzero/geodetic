@@ -20,6 +20,7 @@ import {
   circleFaceUVs,
   outlinePoints,
 } from './shapes'
+import { DEFAULT_FONT } from './fonts'
 import { makeTextTexture, scene, renderer } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
@@ -92,6 +93,9 @@ export const createBox = box => {
   // The shape the geometry was actually built with; rebuildBox() compares
   // against it to decide whether the old outline may be rescaled.
   box.shapeBuilt = box.shape
+  // Every box carries a label font; older saves and hand-built objects may not,
+  // so fall back to the default here (the single choke point for creation).
+  box.font = box.font || DEFAULT_FONT
   const rectangular = box.shape === 'box'
   const isPoint = box.shape === 'point'
   let canvas = null
@@ -104,7 +108,13 @@ export const createBox = box => {
     // encode, to keep the legacy look) and the label (fontcolor, accurate).
     const faceHex = rgbToHex(box.color.map(linearToSrgb))
     const textHex = rgbToHex(box.textColor ?? BLACK)
-    const texture = makeTextTexture(box.text, box.fontSize, faceHex, textHex)
+    const texture = makeTextTexture(
+      box.text,
+      box.fontSize,
+      faceHex,
+      textHex,
+      box.font
+    )
     canvas = texture.canvas
     textureAspect = texture.width / texture.height
     // The texture is supersampled; divide the pixel size back down so the box

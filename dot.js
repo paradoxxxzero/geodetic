@@ -11,6 +11,7 @@
 import { boxes, links } from './objects'
 import { chartOf, xy } from './math'
 import { DOT_SHAPE_FROM } from './shapes'
+import { DEFAULT_FONT, FONTS } from './fonts'
 
 const dotQuote = value =>
   '"' +
@@ -104,6 +105,11 @@ export const toDot = () => {
       // convert back from our px raster size (256 px <-> 14 pt).
       if (box.fontSize && box.fontSize !== 256) {
         attrs.push(`fontsize = ${fmt((box.fontSize * 14) / 256)}`)
+      }
+      // The label family travels as fontname; the default is omitted (the graph
+      // level default covers it).
+      if (box.font && box.font !== DEFAULT_FONT) {
+        attrs.push(`fontname = ${dotQuote(box.font)}`)
       }
       // The label colour travels as fontcolor; the default black is omitted.
       if (box.textColor?.some(channel => channel !== 0)) {
@@ -491,6 +497,19 @@ const parseFontSize = value => {
   return Math.max(32, Math.min(1024, Math.round((pt * 256) / 14)))
 }
 
+// Graphviz `fontname` is a free-form font spec (a family, a comma-separated
+// fallback list, or a full name like "Times-Bold"). Map it onto one of the
+// bundled families when it is recognisable; anything else (or nothing) yields
+// null so the box falls back to the default font.
+const parseFontname = value => {
+  if (!value) {
+    return null
+  }
+  const lower = String(value).toLowerCase()
+  const match = FONTS.find(font => lower.includes(font.value.toLowerCase()))
+  return match ? match.value : null
+}
+
 // HTML-like labels (<b>…</b>, <table>…) cannot map onto a box's single line of
 // text; reduce them to their text (decoding the basic entities) so the label
 // stays readable instead of showing raw markup.
@@ -749,6 +768,9 @@ export const fromDot = text => {
       // fontcolor tints the label; the default (absent) stays black.
       textColor: parseColor(node.attrs.fontcolor) ?? null,
       fontSize: parseFontSize(node.attrs.fontsize),
+      // fontname picks the label family; unrecognised specs fall back to the
+      // default (createBox normalises a null).
+      font: parseFontname(node.attrs.fontname),
       // Graphviz shape names map onto the supported set; unknown shapes
       // (records, composites, …) fall back to a plain box.
       shape: DOT_SHAPE_FROM[node.attrs.shape] ?? 'box',

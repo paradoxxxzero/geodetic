@@ -153,9 +153,11 @@ lists, default attributes and the three comment styles — so graphs produced by
 or for Graphviz load directly. On import it also honours `fillcolor` with
 `style=filled` (a box has one face colour, so the fill wins over the border),
 `fontcolor` (the label is baked into the face texture in its own colour),
-`fontsize` (points, scaled to the editor's px range), the full CSS/X11 colour
-palette and HSV triples, `graph`/`node`/`edge` defaults, strips `:port`/`:compass`
-suffixes from edge endpoints and reduces HTML-like labels to their text.
+`fontname` (mapped onto the bundled families when recognisable, else the
+default), `fontsize` (points, scaled to the editor's px range), the full CSS/X11
+colour palette and HSV triples, `graph`/`node`/`edge` defaults, strips
+`:port`/`:compass` suffixes from edge endpoints and reduces HTML-like labels to
+their text.
 
 ## Code map
 
@@ -165,6 +167,11 @@ suffixes from edge endpoints and reduces HTML-like labels to their text.
   bakes its face and label colours into one texture (material colour white) so
   the label can carry its own `fontcolor`; the face is baked through the sRGB
   encode to keep the look it had when the colour tinted the material
+- `fonts.js` — the label fonts, self-hosted from Google Fonts via `@fontsource`
+  (latin subset, weight 400) so the app works offline. Canvas only picks a web
+  font up once it has loaded and `makeTextTexture()` is synchronous, so
+  `main.js` awaits `loadAllFonts()` before the first diagram is built; each box
+  carries a `font` (default Inter) that the inspector can change
 - `shapes.js` — Graphviz-style box outlines mapped onto the quadric, ear-clipped
   faces and the DOT shape mapping. The local tessellation (outline, corner
   fans, triangles, UVs) is cached per shape name, so boxes that share a shape

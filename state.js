@@ -31,6 +31,7 @@ export const snapshot = () => ({
     color: [...box.color],
     textColor: box.textColor ? [...box.textColor] : null,
     fontSize: box.fontSize ?? 256,
+    font: box.font,
     shape: box.shape ?? 'box',
     width: box.width,
     height: box.height,
@@ -73,6 +74,9 @@ export const restore = data => {
       color: box.color?.slice(0, 3) ?? [0.5, 0.5, 0.5],
       textColor: box.textColor?.slice(0, 3) ?? null,
       fontSize: Number(box.fontSize) || 256,
+      // Older saves predate the font field; createBox() falls back to the
+      // default when it is missing.
+      font: box.font,
       shape: boxShape(box.shape),
       selected: Boolean(box.selected),
     })

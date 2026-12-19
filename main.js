@@ -13,9 +13,14 @@ import { rebuildLinkLabels } from './link'
 import { initTheme } from './theme'
 import { loadSaved } from './history'
 import { initUi } from './ui'
+import { loadAllFonts } from './fonts'
 import './style.css'
 
 onThemeChange(rebuildLinkLabels)
+// Label textures are rasterised synchronously into canvases, and canvas only
+// picks a web font up once it has loaded, so the bundled fonts are fetched
+// before the first diagram is built (set()/loadSaved() below).
+await loadAllFonts()
 initialize3d()
 set()
 initTheme()
