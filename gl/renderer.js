@@ -1,0 +1,118 @@
+// The WebGL2 renderer: owns the context, the three programs, a scene collection
+// and the on-demand draw loop. Everything is drawn with depth testing off and
+// alpha blending on, painted in renderOrder order (the diagram is a painter's
+// algorithm on the curved surface, exactly as the Three.js version behaved with
+// depthTest:false materials).
+
+import { Program } from './program'
+import {
+  SOLID_VS,
+  SOLID_FS,
+  TEXTURED_VS,
+  TEXTURED_FS,
+  SURFACE_VS,
+  SURFACE_FS,
+} from './shaders'
+
+export const state = {
+  gl: null,
+  canvas: null,
+  programs: null,
+  anisotropy: 1,
+  scene: { children: [] },
+  camera: null,
+  clearColor: [1, 1, 1],
+  fog: { enabled: false, color: [1, 1, 1], near: 0.1, far: 40 },
+}
+
+export const initGL = canvas => {
+  const gl = canvas.getContext('webgl2', { antialias: true })
+  if (!gl) {
+    throw new Error('WebGL2 is not available')
+  }
+  state.gl = gl
+  state.canvas = canvas
+  state.programs = {
+    solid: new Program(gl, SOLID_VS, SOLID_FS),
+    textured: new Program(gl, TEXTURED_VS, TEXTURED_FS),
+    surface: new Program(gl, SURFACE_VS, SURFACE_FS),
+  }
+  const ext = gl.getExtension('EXT_texture_filter_anisotropic')
+  state.anisotropy = ext ? Math.min(16, ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1
+  gl.enable(gl.BLEND)
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+  gl.disable(gl.DEPTH_TEST)
+  gl.disable(gl.CULL_FACE)
+  gl.clearColor(...state.clearColor, 1)
+  return gl
+}
+
+export const resize = (width, height, pixelRatio) => {
+  const { gl, canvas } = state
+  canvas.width = Math.round(width * pixelRatio)
+  canvas.height = Math.round(height * pixelRatio)
+  canvas.style.width = `${width}px`
+  canvas.style.height = `${height}px`
+  gl.viewport(0, 0, canvas.width, canvas.height)
+}
+
+export const setClearColor = color => {
+  state.clearColor = color
+  state.gl.clearColor(color[0], color[1], color[2], 1)
+}
+
+export const setFog = (enabled, color, near, far) => {
+  state.fog.enabled = enabled
+  if (color) state.fog.color = color
+  if (near !== undefined) state.fog.near = near
+  if (far !== undefined) state.fog.far = far
+}
+
+const setShared = (program, camera) => {
+  program.setMat4('uView', camera.view)
+  program.setMat4('uViewProj', camera.viewProj)
+  const { fog } = state
+  program.setFloat('uFogEnabled', fog.enabled ? 1 : 0)
+  program.setVec3('uFogColor', fog.color[0], fog.color[1], fog.color[2])
+  program.setVec2('uFogRange', fog.near, fog.far)
+}
+
+export const render = () => {
+  const { gl, programs, camera, scene } = state
+  if (!gl || !camera) {
+    return
+  }
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  const drawables = scene.children
+    .filter(child => child.visible && child.mesh)
+    .sort((a, b) => a.renderOrder - b.renderOrder)
+  let current = null
+  drawables.forEach(child => {
+    const material = child.material
+    const program = programs[material.type]
+    if (program !== current) {
+      program.use()
+      setShared(program, camera)
+      current = program
+    }
+    if (material.type === 'solid') {
+      const [r, g, b, a] = material.color
+      program.setVec4('uColor', r, g, b, a)
+    } else if (material.type === 'textured') {
+      const tint = material.tint || [1, 1, 1, 1]
+      program.setVec4('uTint', tint[0], tint[1], tint[2], tint[3])
+      if (material.texture) {
+        program.setTexture('uMap', material.texture.texture)
+      }
+    } else if (material.type === 'surface') {
+      program.setVec3(
+        'uCameraPos',
+        camera.position[0],
+        camera.position[1],
+        camera.position[2]
+      )
+      material.applyUniforms?.(program)
+    }
+    child.mesh.draw(gl)
+  })
+}
