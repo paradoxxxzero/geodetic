@@ -105,6 +105,39 @@ const disposeTarget = (gl, target) => {
   gl.deleteFramebuffer(target.framebuffer)
 }
 
+// A multisampled colour renderbuffer. The default framebuffer's antialias flag
+// does not apply to offscreen textures, so the scene is rendered here and
+// resolved (blitted) into a plain texture afterwards to keep edges smooth.
+const createMsaa = (gl, width, height, samples) => {
+  const renderbuffer = gl.createRenderbuffer()
+  gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer)
+  gl.renderbufferStorageMultisample(
+    gl.RENDERBUFFER,
+    samples,
+    gl.RGBA8,
+    width,
+    height
+  )
+  const framebuffer = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+  gl.framebufferRenderbuffer(
+    gl.FRAMEBUFFER,
+    gl.COLOR_ATTACHMENT0,
+    gl.RENDERBUFFER,
+    renderbuffer
+  )
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  return { renderbuffer, framebuffer, width, height }
+}
+
+const disposeMsaa = (gl, msaa) => {
+  if (!msaa) {
+    return
+  }
+  gl.deleteRenderbuffer(msaa.renderbuffer)
+  gl.deleteFramebuffer(msaa.framebuffer)
+}
+
 export const createPostFX = gl => {
   const programs = {
     blur: new Program(gl, QUAD_VS, BLUR_FS),
@@ -124,15 +157,19 @@ export const createPostFX = gl => {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   gl.bindVertexArray(null)
 
+  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 4)
   let scene = null
+  let msaa = null
   let blurA = null
   let blurB = null
 
   const resize = (width, height) => {
     ;[scene, blurA, blurB].forEach(t => disposeTarget(gl, t))
+    disposeMsaa(gl, msaa)
     const halfW = Math.max(1, Math.floor(width / 2))
     const halfH = Math.max(1, Math.floor(height / 2))
     scene = createTarget(gl, width, height)
+    msaa = createMsaa(gl, width, height, samples)
     blurA = createTarget(gl, halfW, halfH)
     blurB = createTarget(gl, halfW, halfH)
   }
@@ -191,16 +228,42 @@ export const createPostFX = gl => {
     drawQuad()
   }
 
+  // Resolve the multisampled scene buffer into the plain `scene` texture so the
+  // bloom/composite passes sample a resolved image. Must run after the scene is
+  // drawn and before bloom/present.
+  const resolve = () => {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.framebuffer)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, scene.framebuffer)
+    gl.blitFramebuffer(
+      0,
+      0,
+      msaa.width,
+      msaa.height,
+      0,
+      0,
+      scene.width,
+      scene.height,
+      gl.COLOR_BUFFER_BIT,
+      gl.NEAREST
+    )
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+  }
+
   return {
     resize,
-    // Draw the scene into the offscreen buffer; returns nothing. The caller
-    // binds `scene.framebuffer` before rendering and calls present() after.
-    sceneTarget: () => scene,
-    bindScene: () => bind(scene),
+    // The caller binds this (the multisampled buffer) before rendering the
+    // scene, then calls resolve(), bloom() and present() in order.
+    bindScene: () => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.framebuffer)
+      gl.viewport(0, 0, msaa.width, msaa.height)
+    },
+    resolve,
     bloom,
     present,
     dispose: () => {
       ;[scene, blurA, blurB].forEach(t => disposeTarget(gl, t))
+      disposeMsaa(gl, msaa)
       Object.values(programs).forEach(p => p.dispose())
       gl.deleteVertexArray(vao)
       gl.deleteBuffer(buffer)

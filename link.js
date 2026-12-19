@@ -176,21 +176,22 @@ export const updateLink = link => {
   const { line, boxes } = link
   const p1p2 = curve(boxes[0].center, boxes[1].center, LINK_PRECISION)
 
-  // Grid paper sketches links too; the wobble tapers to zero at the ends so the
-  // line stays attached to its boxes and arrowheads (which aim along the true
-  // geodesic, p1p2, not the wobbled copy).
-  const drawn =
-    canvasStyle === 'paper'
-      ? wobble(
-          p1p2,
-          seedOf(`${boxes[0].text}->${boxes[1].text}`),
-          getLineWidth() * 0.45,
-          false,
-          true
-        )
-      : p1p2
+  // Grid paper sketches links with a thicker marker stroke; the wobble tapers
+  // to zero at the ends so the line stays attached to its boxes and arrowheads
+  // (which aim along the true geodesic, p1p2, not the wobbled copy).
+  const paper = canvasStyle === 'paper'
+  const half = (paper ? getLineWidth() * 1.7 : getLineWidth()) / 2
+  const drawn = paper
+    ? wobble(
+        p1p2,
+        seedOf(`${boxes[0].text}->${boxes[1].text}`),
+        half * 0.85,
+        false,
+        true
+      )
+    : p1p2
   fillRibbon(line, drawn, {
-    halfWidth: getLineWidth() / 2,
+    halfWidth: half,
     closed: false,
     fanIndices: [0, COUNT - 1],
   })

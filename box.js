@@ -102,13 +102,17 @@ const borderColors = box =>
         : canvasColors[canvasTheme].line
   )
 
-// The Grid paper style draws borders as a hand-sketched wobble instead of a
-// clean plotted line. The amplitude stays under the stroke half-width so the
-// wobbled ribbon always overlaps the filled face edge (no gap to the backdrop),
-// and the seed is derived from the label so the pattern is stable per box.
+// The Grid paper style draws with a thicker, marker-like stroke so the
+// hand-sketched wobble reads clearly. The wobble amplitude stays under the
+// (larger) half-width so the wobbled ribbon always overlaps the filled face
+// edge (no gap to the backdrop), and the seed is derived from the label so the
+// pattern is stable per box.
+const SKETCH_SCALE = 1.7
+const strokeHalf = () =>
+  (canvasStyle === 'paper' ? getLineWidth() * SKETCH_SCALE : getLineWidth()) / 2
 const sketchLoop = (loop, box) =>
   canvasStyle === 'paper'
-    ? wobble(loop, seedOf(box.text), getLineWidth() * 0.45, true)
+    ? wobble(loop, seedOf(box.text), strokeHalf() * 0.85, true)
     : loop
 
 // Shrink a box's outline radially about its centre for positively curved
@@ -301,7 +305,7 @@ export const updateBox = box => {
     // the visible silhouette rather than the coarse outline's chords.
     box.borderPoints = loop
     fillRibbon(line, sketchLoop(loop, box), {
-      halfWidth: getLineWidth() / 2,
+      halfWidth: strokeHalf(),
       closed: true,
       fanIndices: box.fans,
     })
@@ -325,7 +329,7 @@ export const updateBox = box => {
     .concat(p3p4.slice(1))
     .concat(p4p1.slice(1))
   fillRibbon(line, sketchLoop(borders, box), {
-    halfWidth: getLineWidth() / 2,
+    halfWidth: strokeHalf(),
     closed: true,
     fanIndices: BOX_CORNERS,
   })

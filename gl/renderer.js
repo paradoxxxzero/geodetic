@@ -169,6 +169,8 @@ export const drawScene = camera => {
     postFX.bindScene()
     gl.clear(gl.COLOR_BUFFER_BIT)
     drawChildren(camera)
+    // Resolve the multisampled buffer into the plain texture the passes read.
+    postFX.resolve()
     if (postEffect.bloom) {
       postFX.bloom()
     }
