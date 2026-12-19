@@ -29,7 +29,7 @@ import {
   canvasFont,
   selectionColor,
 } from './theme'
-import { wobble, seedOf } from './sketch'
+import { wobbleOffsets, seedOf } from './sketch'
 
 const BOX_PRECISION = 1 / 25
 const EDGE = curveCount(BOX_PRECISION)
@@ -43,7 +43,7 @@ const POINT_SIZE = 0.06
 // FACE_TARGET / half-extent, so world edges stay around FACE_TARGET) before
 // being mapped onto the quadric, and the border ribbon is built over the face's
 // boundary loop so stroke and face share the exact same silhouette.
-const FACE_TARGET = 0.12
+const FACE_TARGET = 0.06
 
 // Rectangular faces keep the geodesic EDGE x EDGE grid, so the triangle
 // topology is the same for every box; build it once and share it.
@@ -115,17 +115,25 @@ const borderColors = box =>
   )
 
 // The Grid paper style draws with a thicker, marker-like stroke so the
-// hand-sketched wobble reads clearly. The wobble amplitude stays under the
-// (larger) half-width so the wobbled ribbon always overlaps the filled face
-// edge (no gap to the backdrop), and the seed is derived from the label so the
-// pattern is stable per box.
+// hand-sketched wobble reads clearly. The face boundary moves with the border
+// (same offsets), so the amplitude is no longer capped by the half-width the
+// way a stroke-only wobble had to be; the seed is derived from the label so
+// the pattern is stable per box.
 const SKETCH_SCALE = 1.7
 const strokeHalf = () =>
   (canvasStyle === 'paper' ? getLineWidth() * SKETCH_SCALE : getLineWidth()) / 2
-const sketchLoop = (loop, box) =>
+const sketchOffsets = (loop, box) =>
   canvasStyle === 'paper'
-    ? wobble(loop, seedOf(box.text), strokeHalf() * 0.85, true)
-    : loop
+    ? wobbleOffsets(loop, seedOf(box.text), strokeHalf() * 3, true)
+    : null
+const applyOffsets = (points, offsets) =>
+  offsets
+    ? points.map((p, i) => [
+        p[0] + offsets[i][0],
+        p[1] + offsets[i][1],
+        p[2] + offsets[i][2],
+      ])
+    : points
 
 // Shrink a box's outline radially about its centre for positively curved
 // surfaces (see curvatureSizeScale). The corners are projected back onto the
@@ -298,14 +306,7 @@ export const updateBox = box => {
       box.width,
       box.height,
       box.faceMesh.verts
-    )
-    face.forEach((p, i) => {
-      const q = fit(p)
-      positions[i * 3] = q[0]
-      positions[i * 3 + 1] = q[1]
-      positions[i * 3 + 2] = q[2]
-    })
-    mesh.setPositions(positions)
+    ).map(fit)
     const loop = outlinePoints(
       box.shape,
       box.center,
@@ -313,10 +314,28 @@ export const updateBox = box => {
       box.height,
       box.borderMesh.verts
     ).map(fit)
+    // The face's outermost polar ring is the border loop in order, so the same
+    // offsets move the face boundary with the stroke: fill and border stay
+    // welded and the wobble amplitude stays free of the no-gap cap.
+    const offsets = sketchOffsets(loop, box)
+    if (offsets) {
+      const first = face.length - loop.length
+      offsets.forEach((o, i) => {
+        face[first + i][0] += o[0]
+        face[first + i][1] += o[1]
+        face[first + i][2] += o[2]
+      })
+    }
+    face.forEach((q, i) => {
+      positions[i * 3] = q[0]
+      positions[i * 3 + 1] = q[1]
+      positions[i * 3 + 2] = q[2]
+    })
+    mesh.setPositions(positions)
     // The rendered border loop, kept for handle placement so the handles land on
     // the visible silhouette rather than the coarse outline's chords.
-    box.borderPoints = loop
-    fillRibbon(line, sketchLoop(loop, box), {
+    box.borderPoints = applyOffsets(loop, offsets)
+    fillRibbon(line, box.borderPoints, {
       halfWidth: strokeHalf(),
       closed: true,
       fanIndices: box.fans,
@@ -332,7 +351,6 @@ export const updateBox = box => {
   const p2p3 = curve(p2, p3, BOX_PRECISION)
   const p3p4 = curve(p3, p4, BOX_PRECISION)
   const p4p1 = curve(p4, p1, BOX_PRECISION)
-  const p4p3 = [...p3p4].reverse()
 
   // Drop the duplicated corner where consecutive edges meet; the ribbon
   // closes the loop itself and fans the four corners.
@@ -340,14 +358,19 @@ export const updateBox = box => {
     .concat(p2p3.slice(1))
     .concat(p3p4.slice(1))
     .concat(p4p1.slice(1))
-  fillRibbon(line, sketchLoop(borders, box), {
+  const drawn = applyOffsets(borders, sketchOffsets(borders, box))
+  fillRibbon(line, drawn, {
     halfWidth: strokeHalf(),
     closed: true,
     fanIndices: BOX_CORNERS,
   })
 
+  // The face grid interpolates between the wobbled top and bottom edges, so
+  // its boundary rows and columns are exactly the stroke centreline.
+  const top = drawn.slice(0, EDGE)
+  const bottom = [...drawn.slice(2 * EDGE - 2, 3 * EDGE - 2)].reverse()
   for (let i = 0; i < EDGE; i++) {
-    const pco = curve(p1p2[i], p4p3[i], BOX_PRECISION)
+    const pco = curve(top[i], bottom[i], BOX_PRECISION)
     for (let j = 0; j < EDGE; j++) {
       const [x, y, z] = pco[j]
       const pos = i * EDGE + j

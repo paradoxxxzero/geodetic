@@ -185,7 +185,7 @@ export const updateLink = link => {
     ? wobble(
         p1p2,
         seedOf(`${boxes[0].text}->${boxes[1].text}`),
-        half * 0.85,
+        half * 3,
         false,
         true
       )

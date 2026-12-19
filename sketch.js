@@ -41,6 +41,8 @@ const phase = (seed, octave) => {
 
 // Smooth periodic noise in ~[-1, 1] over t in [0, 1). Integer frequencies keep
 // it seamless when t wraps (closed loops); the octaves add a little character.
+// The loops are subdivided densely enough (FACE_TARGET) that the highest
+// octave still samples smoothly instead of aliasing into kinks.
 export const wobbleNoise = (seed, t) => {
   let value = 0
   let amp = 1
@@ -54,16 +56,19 @@ export const wobbleNoise = (seed, t) => {
   return value / total
 }
 
-// Offset `points` along the in-surface perpendicular by smooth noise, so the
-// wobble stays on the quadric instead of floating off it. `closed` wraps the
-// tangent at the ends and uses a seamless periodic parameter; open curves use a
-// [0,1] parameter and (with `taper`) fade the wobble to zero at the ends so
-// link endpoints stay attached to their boxes and arrowheads. Returns a new
-// array; `amount` is in world units.
-export const wobble = (points, seed, amount, closed, taper = false) => {
+// Offset vectors for `points`: the in-surface perpendicular times the noise, so
+// the wobble stays on the quadric instead of floating off it. `closed` wraps
+// the tangent at the ends and uses a seamless periodic parameter; open curves
+// use a [0,1] parameter and (with `taper`) fade the wobble to zero at the ends
+// so link endpoints stay attached to their boxes and arrowheads. Returns null
+// when there is nothing to do; `amount` is in world units.
+//
+// Callers that need a face boundary to move with its border (box faces) reuse
+// these offsets, which keeps fill and stroke welded at any amplitude.
+export const wobbleOffsets = (points, seed, amount, closed, taper = false) => {
   const count = points.length
   if (count < 3 || amount <= 0) {
-    return points
+    return null
   }
   const span = closed ? count : count - 1
   const tangentAt = i => {
@@ -84,6 +89,17 @@ export const wobble = (points, seed, amount, closed, taper = false) => {
       n *= Math.sin(Math.PI * t)
     }
     const side = norm(cross(tangentAt(i), surfaceNormal(p)))
-    return [p[0] + side[0] * n, p[1] + side[1] * n, p[2] + side[2] * n]
+    return [side[0] * n, side[1] * n, side[2] * n]
   })
+}
+
+export const wobble = (points, seed, amount, closed, taper = false) => {
+  const offsets = wobbleOffsets(points, seed, amount, closed, taper)
+  return offsets
+    ? points.map((p, i) => [
+        p[0] + offsets[i][0],
+        p[1] + offsets[i][1],
+        p[2] + offsets[i][2],
+      ])
+    : points
 }
