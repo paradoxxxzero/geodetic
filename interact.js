@@ -180,11 +180,76 @@ export const interactions = () => {
       render()
     }
   }
+  // Rubber-band selection: dragging empty space draws a screen-space
+  // rectangle; on release every box whose centre projects inside is selected.
+  const marquee = document.createElement('div')
+  marquee.className = 'marquee'
+  marquee.style.display = 'none'
+  document.body.append(marquee)
+  let marqueeActive = false
+  let marqueeShift = false
+  let marqueeStart = [0, 0]
+  // Last two taps, used to validate double-clicks.
+  const tapHistory = []
+
+  const updateMarquee = (x, y) => {
+    const [sx, sy] = marqueeStart
+    marquee.style.left = `${Math.min(sx, x)}px`
+    marquee.style.top = `${Math.min(sy, y)}px`
+    marquee.style.width = `${Math.abs(x - sx)}px`
+    marquee.style.height = `${Math.abs(y - sy)}px`
+  }
+
+  const finishMarquee = (x, y) => {
+    marqueeActive = false
+    marquee.style.display = 'none'
+    const [sx, sy] = marqueeStart
+    const left = Math.min(sx, x)
+    const top = Math.min(sy, y)
+    const right = Math.max(sx, x)
+    const bottom = Math.max(sy, y)
+    if (!marqueeShift) {
+      boxes.forEach(box => {
+        box.selected = false
+      })
+      links.forEach(link => {
+        link.selected = false
+      })
+    }
+    if (right - left < 4 && bottom - top < 4) {
+      // A click rather than a drag: the tap handler already dealt with it.
+      render()
+      return
+    }
+    boxes.forEach(box => {
+      const v = new Vector3(...box.center).project(camera)
+      const px = ((v.x + 1) / 2) * window.innerWidth
+      const py = ((1 - v.y) / 2) * window.innerHeight
+      if (px >= left && px <= right && py >= top && py <= bottom) {
+        box.selected = true
+      }
+    })
+    links.forEach(link => {
+      link.selected = link.boxes.every(box => box.selected)
+    })
+    render()
+  }
+
   // The draggable runs with inertia, so its 'end' fires only after the slide
-  // settles; complete link drags on the raw pointer release instead.
+  // settles; complete link drags and marquee selections on the raw pointer
+  // release instead. Inertia keeps emitting move events after release — for
+  // marquee/link gestures those must not rotate boxes, so suppress them once
+  // the pointer is up.
+  let pointerIsDown = false
+  let suppressInertia = false
   const onLinkPointerUp = event => {
+    pointerIsDown = false
     if (linkSource) {
       finishLinkDrag(event.clientX, event.clientY)
+      return
+    }
+    if (marqueeActive) {
+      finishMarquee(event.clientX, event.clientY)
     }
   }
   window.addEventListener('pointerup', onLinkPointerUp)
@@ -207,7 +272,7 @@ export const interactions = () => {
     render()
   }
   renderer.domElement.addEventListener('pointermove', event => {
-    if (controls.enabled || linkSource) {
+    if (controls.enabled || linkSource || marqueeActive) {
       return
     }
     raycaster.setFromCamera(pointer(event.clientX, event.clientY), camera)
@@ -264,17 +329,29 @@ export const interactions = () => {
           if (controls.enabled) {
             return
           }
-          if (e.shiftKey) {
-            raycaster.setFromCamera(pointer(e.x0, e.y0), camera)
-            const hits = raycaster.intersectObjects(
-              boxes.map(box => box.mesh),
-              false
-            )
-            if (hits.length) {
-              linkSource = boxes.find(box => box.mesh === hits[0].object)
-              updateLinkPreview(e.x0, e.y0)
-              return
-            }
+          pointerIsDown = true
+          suppressInertia = false
+          raycaster.setFromCamera(pointer(e.x0, e.y0), camera)
+          const hits = raycaster.intersectObjects(
+            boxes.map(box => box.mesh),
+            false
+          )
+          if (e.shiftKey && hits.length) {
+            linkSource = boxes.find(box => box.mesh === hits[0].object)
+            suppressInertia = true
+            updateLinkPreview(e.x0, e.y0)
+            return
+          }
+          if (!hits.length) {
+            // Empty space: rubber-band selection replaces rotate-all; select
+            // everything first (A) and drag to rotate the whole diagram.
+            marqueeActive = true
+            suppressInertia = true
+            marqueeShift = e.shiftKey
+            marqueeStart = [e.x0, e.y0]
+            marquee.style.display = 'block'
+            updateMarquee(e.x0, e.y0)
+            return
           }
           dragRecorded = false
           select(e.x0, e.y0, e.shiftKey, e.ctrlKey, true)
@@ -284,12 +361,19 @@ export const interactions = () => {
           if (controls.enabled) {
             return
           }
+          if (suppressInertia && !pointerIsDown) {
+            return
+          }
           // interactjs exposes x/y on trusted events; fall back to the raw
           // client coordinates so the gesture also works with synthetic ones.
           const x = e.x ?? e.clientX
           const y = e.y ?? e.clientY
           if (linkSource) {
             updateLinkPreview(x, y)
+            return
+          }
+          if (marqueeActive) {
+            updateMarquee(x, y)
             return
           }
           if (!dragRecorded) {
@@ -311,10 +395,38 @@ export const interactions = () => {
         })
         return
       }
+      // Remember the last taps so doubletap can verify the pair was a
+      // deliberate double-click on the same object.
+      raycaster.setFromCamera(pointer(e.x, e.y), camera)
+      const hits = raycaster.intersectObjects(
+        boxes.map(box => box.mesh),
+        false
+      )
+      tapHistory.push({
+        t: performance.now(),
+        x: e.x,
+        y: e.y,
+        box: hits.length
+          ? boxes.find(box => box.mesh === hits[0].object)
+          : null,
+      })
+      if (tapHistory.length > 2) {
+        tapHistory.shift()
+      }
       select(e.x, e.y, e.shiftKey, e.ctrlKey)
       render()
     })
     .on('doubletap', async e => {
+      const [first, second] = tapHistory.slice(-2)
+      if (
+        !first ||
+        !second ||
+        second.t - first.t > 450 ||
+        Math.hypot(first.x - second.x, first.y - second.y) > 16 ||
+        first.box !== second.box
+      ) {
+        return
+      }
       raycaster.setFromCamera(pointer(e.x, e.y), camera)
       const boxHits = raycaster.intersectObjects(
         boxes.map(box => box.mesh),

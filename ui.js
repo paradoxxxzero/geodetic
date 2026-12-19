@@ -34,6 +34,8 @@ import {
   setBoxColor,
   setBoxFontSize,
   setLinkColor,
+  setLinkLabel,
+  setLinkDirected,
   undoAction,
   redoAction,
   newDiagram,
@@ -254,6 +256,26 @@ export const initUi = () => {
   linkInput.addEventListener('change', () => setLinkColor(linkInput.value))
   linkRow.append(el('label', null, 'Link'), linkInput)
 
+  const linkLabelRow = el('div', 'field-row')
+  const linkLabelInput = el('input')
+  linkLabelInput.type = 'text'
+  linkLabelInput.title = 'Label drawn at the middle of the link'
+  linkLabelInput.addEventListener('change', () =>
+    setLinkLabel(linkLabelInput.value)
+  )
+  const directedInput = el('input')
+  directedInput.type = 'checkbox'
+  directedInput.title = 'Draw an arrowhead towards the second box'
+  directedInput.addEventListener('change', () =>
+    setLinkDirected(directedInput.checked)
+  )
+  linkLabelRow.append(
+    el('label', null, 'Label'),
+    linkLabelInput,
+    el('label', null, 'Arrow'),
+    directedInput
+  )
+
   // Align / distribute act on the selection in chart space.
   const arrangeRow = el('div', 'field-row arrange-row')
   const arrangeButtons = el('div', 'arrange-buttons')
@@ -285,6 +307,7 @@ export const initUi = () => {
     colorRow,
     sizeRow,
     linkRow,
+    linkLabelRow,
     arrangeRow,
     hint
   )
@@ -294,10 +317,12 @@ export const initUi = () => {
   help.hidden = true
   help.innerHTML = `
     <div class="panel-title">Shortcuts</div>
-    <p><b>Drag</b> move / rotate &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
+    <p><b>Drag</b> move &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
+    <p><b>Drag empty space</b> marquee-select &nbsp; <b>Shift</b> add</p>
     <p><b>Shift+drag</b> from a box to link it</p>
     <p><b>Click</b> select &nbsp; <b>Shift</b> add &nbsp; <b>Ctrl</b> toggle</p>
     <p><b>Double-click</b> add or edit a box</p>
+    <p><b>Align / arrange</b> in the inspector works on screen</p>
     <p><b>Arrows</b> nudge &nbsp; <b>[ / ]</b> resize</p>
     <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
     <p><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+C/V</b> copy / paste</p>
@@ -332,6 +357,12 @@ export const initUi = () => {
         chosenLinks[0]?.color ?? canvasColors[canvasTheme].line
       )
     }
+    if (document.activeElement !== linkLabelInput) {
+      linkLabelInput.value = chosenLinks[0]?.label ?? ''
+    }
+    linkLabelInput.disabled = !chosenLinks.length
+    directedInput.checked = Boolean(chosenLinks[0]?.directed)
+    directedInput.disabled = !chosenLinks.length
 
     if (document.activeElement !== curvatureSlider) {
       curvatureSlider.value = String(curvature)

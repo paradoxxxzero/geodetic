@@ -136,6 +136,14 @@ canvas {
   gap: 3px;
 }
 
+.marquee {
+  position: fixed;
+  z-index: 4;
+  border: 1px solid var(--ui-accent);
+  background: rgb(47 109 246 / 10%);
+  pointer-events: none;
+}
+
 .touch-bar {
   position: fixed;
   bottom: 12px;

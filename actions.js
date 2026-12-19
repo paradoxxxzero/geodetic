@@ -1,7 +1,8 @@
 // Commands shared by the toolbar, the keyboard and the pointer interactions.
+import { Vector2, Vector3 } from 'three'
 import { boxes, links, resetToDefaults } from './objects'
 import { addBox, removeBox, changeBoxText, rebuildBox, updateBox } from './box'
-import { addLink, removeLink } from './link'
+import { addLink, removeLink, ensureLinkLabel } from './link'
 import {
   curvature,
   setCurvature,
@@ -10,7 +11,16 @@ import {
   xy,
   chartOf,
 } from './math'
-import { render, reset, set, clearScene, renderer, toggleFog } from './render'
+import {
+  render,
+  reset,
+  set,
+  clearScene,
+  renderer,
+  toggleFog,
+  camera,
+  raycaster,
+} from './render'
 import { grid } from './grid'
 import { surface } from './surface'
 import { askText } from './dialog'
@@ -223,6 +233,31 @@ export const setLinkColor = hex => {
   render()
 }
 
+export const setLinkLabel = text => {
+  const chosen = selectedLinks()
+  if (!chosen.length) {
+    return
+  }
+  record()
+  chosen.forEach(link => {
+    link.label = text
+    ensureLinkLabel(link)
+  })
+  render()
+}
+
+export const setLinkDirected = directed => {
+  const chosen = selectedLinks()
+  if (!chosen.length) {
+    return
+  }
+  record()
+  chosen.forEach(link => {
+    link.directed = directed
+  })
+  render()
+}
+
 export const connectBoxes = (a, b) => {
   if (!a || !b || a === b) {
     return
@@ -235,10 +270,35 @@ export const connectBoxes = (a, b) => {
   render()
 }
 
-// Move a box to a chart-space position, rebuilding its corners. Orientation is
-// reset to axis-aligned; align/distribute are layout tidying actions.
-const moveBoxToChart = (box, u, v) => {
-  box.center = xy([u, v])
+// Align/distribute work in screen space: the perspective projection of the
+// surface makes chart-space alignment look wrong on screen, so we project each
+// centre, align the projected coordinates, then unproject back onto the
+// surface. Orientation is reset to axis-aligned; these are layout tidying
+// actions.
+const screenOf = box => {
+  const v = new Vector3(...box.center).project(camera)
+  return [
+    ((v.x + 1) / 2) * window.innerWidth,
+    ((1 - v.y) / 2) * window.innerHeight,
+  ]
+}
+
+const surfaceAtScreen = (x, y) => {
+  const p = new Vector2(
+    (2 * x) / window.innerWidth - 1,
+    1 - (2 * y) / window.innerHeight
+  )
+  raycaster.setFromCamera(p, camera)
+  const hits = raycaster.intersectObject(surface)
+  return hits.length ? hits[0].point : null
+}
+
+const placeBoxAtScreen = (box, x, y) => {
+  const point = surfaceAtScreen(x, y)
+  if (!point) {
+    return
+  }
+  box.center = [point.x, point.y, point.z]
   box.points = getPoints(box.center, box.width, box.height)
   updateBox(box)
 }
@@ -249,24 +309,17 @@ export const alignSelected = mode => {
     return
   }
   record()
-  const charts = selected.map(box => chartOf(box.center))
-  const us = charts.map(chart => chart[0])
-  const vs = charts.map(chart => chart[1])
+  const horizontal = ['left', 'right', 'hcenter'].includes(mode)
+  const pts = selected.map(screenOf)
+  const vals = pts.map(p => (horizontal ? p[0] : p[1]))
   const mean = values => values.reduce((a, b) => a + b, 0) / values.length
-  let targetU = null
-  let targetV = null
-  if (mode === 'left') targetU = Math.min(...us)
-  if (mode === 'right') targetU = Math.max(...us)
-  if (mode === 'hcenter') targetU = mean(us)
-  if (mode === 'top') targetV = Math.max(...vs)
-  if (mode === 'bottom') targetV = Math.min(...vs)
-  if (mode === 'vmiddle') targetV = mean(vs)
+  let target = null
+  if (mode === 'left' || mode === 'top') target = Math.min(...vals)
+  if (mode === 'right' || mode === 'bottom') target = Math.max(...vals)
+  if (mode === 'hcenter' || mode === 'vmiddle') target = mean(vals)
   selected.forEach((box, i) => {
-    moveBoxToChart(
-      box,
-      targetU === null ? charts[i][0] : targetU,
-      targetV === null ? charts[i][1] : targetV
-    )
+    const [x, y] = pts[i]
+    placeBoxAtScreen(box, horizontal ? target : x, horizontal ? y : target)
   })
   render()
 }
@@ -278,17 +331,24 @@ export const distributeSelected = mode => {
   }
   record()
   const horizontal = mode === 'h'
-  const axis = chart => (horizontal ? chart[0] : chart[1])
-  const sorted = [...selected].sort(
-    (a, b) => axis(chartOf(a.center)) - axis(chartOf(b.center))
-  )
-  const first = axis(chartOf(sorted[0].center))
-  const last = axis(chartOf(sorted[sorted.length - 1].center))
-  const step = (last - first) / (sorted.length - 1)
-  sorted.forEach((box, i) => {
+  const pts = selected.map(screenOf)
+  const order = selected
+    .map((box, i) => i)
+    .sort((a, b) =>
+      horizontal ? pts[a][0] - pts[b][0] : pts[a][1] - pts[b][1]
+    )
+  const axisOf = p => (horizontal ? p[0] : p[1])
+  const first = axisOf(pts[order[0]])
+  const last = axisOf(pts[order[order.length - 1]])
+  const step = (last - first) / (order.length - 1)
+  order.forEach((index, i) => {
     const target = first + step * i
-    const [u, v] = chartOf(box.center)
-    moveBoxToChart(box, horizontal ? target : u, horizontal ? v : target)
+    const [x, y] = pts[index]
+    placeBoxAtScreen(
+      selected[index],
+      horizontal ? target : x,
+      horizontal ? y : target
+    )
   })
   render()
 }

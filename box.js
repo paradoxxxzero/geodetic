@@ -9,9 +9,12 @@ import {
   Color,
   MeshBasicMaterial,
   CanvasTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  SRGBColorSpace,
 } from 'three'
 import { curve, curveCount, getPoints, surfacePoint } from './math'
-import { makeTextTexture, scene } from './render'
+import { makeTextTexture, scene, renderer } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme, selectionColor } from './theme'
@@ -40,8 +43,13 @@ export const updateLayers = () => {
 }
 
 export const createBox = box => {
-  const { canvas, width, height } = makeTextTexture(box.text, box.fontSize)
-  const boxRatio = 0.001
+  const { canvas, width, height, scale } = makeTextTexture(
+    box.text,
+    box.fontSize
+  )
+  // The texture is supersampled; divide the pixel size back down so the box
+  // keeps its world dimensions.
+  const boxRatio = 0.001 / scale
   box.width = width * boxRatio
   box.height = height * boxRatio
   box.points = getPoints(box.center, box.width, box.height)
@@ -99,7 +107,14 @@ export const createBox = box => {
     depthTest: false,
     depthWrite: false,
   })
+  // Crisp text at any zoom: supersampled texture, mipmaps for downscaling and
+  // anisotropic filtering for the oblique surface view.
   material.map.needsUpdate = true
+  material.map.colorSpace = SRGBColorSpace
+  material.map.minFilter = LinearMipmapLinearFilter
+  material.map.magFilter = LinearFilter
+  material.map.generateMipmaps = true
+  material.map.anisotropy = renderer.capabilities.getMaxAnisotropy()
   const lineMaterial = new LineBasicMaterial({
     linewidth: 4,
     color: new Color('#000000'),

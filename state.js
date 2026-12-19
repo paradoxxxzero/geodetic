@@ -26,6 +26,8 @@ export const snapshot = () => ({
   links: links.map(link => ({
     boxIndices: link.boxes.map(box => boxes.indexOf(box)),
     color: link.color ?? null,
+    directed: Boolean(link.directed),
+    label: link.label ?? '',
     selected: Boolean(link.selected),
   })),
 })
@@ -60,6 +62,8 @@ export const restore = data => {
       links.push({
         boxes: pair,
         color: link.color ?? null,
+        directed: Boolean(link.directed),
+        label: String(link.label ?? ''),
         selected: Boolean(link.selected),
       })
     }

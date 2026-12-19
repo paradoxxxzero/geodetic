@@ -82,6 +82,11 @@ export const toggleFog = () => {
   return Boolean(scene.fog)
 }
 
+let themeListener = null
+export const onThemeChange = listener => {
+  themeListener = listener
+}
+
 export const applyCanvasTheme = () => {
   const colors = canvasColors[canvasTheme]
   scene.background = new Color(colors.background)
@@ -93,32 +98,73 @@ export const applyCanvasTheme = () => {
   if (grid) {
     grid.material.color.setHex(colors.grid)
   }
+  themeListener?.()
 }
 
-export const makeTextTexture = (text, fontSize = 256) => {
+// Text textures are supersampled so they stay crisp when the camera zooms in;
+// callers divide the canvas pixel size by the returned `scale` to keep world
+// sizes unchanged. The scale is capped so long labels stay under the canvas
+// size limit (above it the rasteriser silently produces an empty canvas).
+export const TEXT_SCALE = 3
+export const TEXT_LIMIT = 4000
+
+export const makeTextTexture = (
+  text,
+  fontSize = 256,
+  background = '#ffffff',
+  color = '#000000'
+) => {
   const canvas = document.createElement('canvas')
-
-  const fs = fontSize
   const ff = 'serif'
-  const margin = fs / 4
-
-  const ctx = canvas.getContext('2d')
-  ctx.font = `${fs}px ${ff}`
+  // One-shot rasterisation; the CPU path also avoids GPU canvas size limits.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.font = `${fontSize}px ${ff}`
   const metrics = ctx.measureText(text)
-  const width = metrics.width
-  const height = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent
+  const baseWidth = metrics.width
+  const baseHeight =
+    metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent
 
-  canvas.width = width + margin * 2
-  canvas.height = height + margin * 2
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  let scale = Math.max(
+    1,
+    Math.min(TEXT_SCALE, Math.floor(TEXT_LIMIT / (baseWidth + fontSize / 2)))
+  )
 
-  ctx.font = `${fs}px ${ff}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#000000'
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2)
-  return { canvas, width: canvas.width, height: canvas.height }
+  const draw = () => {
+    const fs = fontSize * scale
+    const margin = fs / 4
+    canvas.width = Math.max(2, Math.round(baseWidth * scale + margin * 2))
+    canvas.height = Math.max(2, Math.round(baseHeight * scale + margin * 2))
+    if (background) {
+      ctx.fillStyle = background
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    ctx.font = `${fs}px ${ff}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = color
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2)
+    // Some canvas implementations silently drop draws above a size limit;
+    // probe the middle row and fall back to a smaller supersample if empty.
+    const row = ctx.getImageData(
+      0,
+      Math.floor(canvas.height / 2),
+      canvas.width,
+      1
+    ).data
+    for (let i = 3; i < row.length; i += 4) {
+      if (row[i] > 0) {
+        return true
+      }
+    }
+    return false
+  }
+
+  let painted = draw()
+  while (!painted && scale > 1) {
+    scale -= 1
+    painted = draw()
+  }
+  return { canvas, width: canvas.width, height: canvas.height, scale }
 }
 
 let selectionListener = null
@@ -171,6 +217,16 @@ export const clearScene = () => {
   links.forEach(link => {
     scene.remove(link.line)
     disposeObject(link.line)
+    if (link.arrow) {
+      scene.remove(link.arrow)
+      disposeObject(link.arrow)
+      link.arrow = null
+    }
+    if (link.labelMesh) {
+      scene.remove(link.labelMesh)
+      disposeObject(link.labelMesh)
+      link.labelMesh = null
+    }
   })
   boxes.length = 0
   links.length = 0

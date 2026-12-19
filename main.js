@@ -6,12 +6,15 @@ import {
   renderer,
   set,
   applyCanvasTheme,
+  onThemeChange,
 } from './render'
+import { rebuildLinkLabels } from './link'
 import { initTheme } from './theme'
 import { loadSaved } from './history'
 import { initUi } from './ui'
 import './style.css'
 
+onThemeChange(rebuildLinkLabels)
 initialize3d()
 set()
 initTheme()
