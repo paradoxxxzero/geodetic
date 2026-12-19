@@ -208,6 +208,82 @@ export const earClip = outline => {
   return tris
 }
 
+// Recursively split every triangle of `tris` (indices into `outline`) into four
+// by edge midpoints until no edge is longer than `target` (local units). Shared
+// midpoints keep the mesh watertight and the outline boundary intact, so the
+// subdivided loop still matches the shape's silhouette. A fine mesh is what lets
+// the face hug the quadric: each vertex is mapped onto the surface, and small
+// triangles approximate the curvature instead of cutting across it as one flat
+// fan would.
+export const subdivideTris = (outline, tris, target) => {
+  const verts = outline.map(([x, y]) => [x, y])
+  let idx = tris.slice()
+  const cache = new Map()
+  const mid = (a, b) => {
+    const key = a < b ? `${a}:${b}` : `${b}:${a}`
+    let m = cache.get(key)
+    if (m === undefined) {
+      m = verts.length
+      verts.push([
+        (verts[a][0] + verts[b][0]) / 2,
+        (verts[a][1] + verts[b][1]) / 2,
+      ])
+      cache.set(key, m)
+    }
+    return m
+  }
+  const edge = (a, b) =>
+    Math.hypot(verts[a][0] - verts[b][0], verts[a][1] - verts[b][1])
+  let guard = 100000
+  let changed = true
+  while (changed && guard-- > 0) {
+    changed = false
+    const next = []
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t]
+      const b = idx[t + 1]
+      const c = idx[t + 2]
+      if (Math.max(edge(a, b), edge(b, c), edge(c, a)) > target) {
+        const ab = mid(a, b)
+        const bc = mid(b, c)
+        const ca = mid(c, a)
+        next.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
+        changed = true
+      } else {
+        next.push(a, b, c)
+      }
+    }
+    idx = next
+  }
+  return { verts, tris: idx }
+}
+
+// Subdivide the outline loop by recursively halving each edge until it is no
+// longer than `target` (local units). This is the same halving subdivideTris
+// applies to boundary edges, so the subdivided outline and the face's boundary
+// coincide exactly — the border ribbon can be built over it without diverging
+// from the face (which showed as a doubled line). `cornerAt[i]` is the index of
+// outline vertex i in the result, for placing the corner fans.
+const halveEdge = (a, b, target, out) => {
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= target) {
+    out.push(a)
+    return
+  }
+  const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  halveEdge(a, m, target, out)
+  halveEdge(m, b, target, out)
+}
+export const subdivideOutline = (outline, target) => {
+  const verts = []
+  const cornerAt = []
+  const n = outline.length
+  for (let i = 0; i < n; i++) {
+    cornerAt.push(verts.length)
+    halveEdge(outline[i], outline[(i + 1) % n], target, verts)
+  }
+  return { verts, cornerAt }
+}
+
 // Ray-casting point-in-polygon test.
 const pointInPolygon = ([x, y], outline) => {
   let inside = false

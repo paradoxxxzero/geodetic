@@ -442,9 +442,26 @@ canvas {
   touch-action: none;
 }
 
+/* Action handles are a touch larger circles carrying a glyph (see
+   HANDLE_ICONS) so rotate and link are told apart at a glance; the glyph
+   inherits the accent colour via currentColor. */
 .handle-rotate,
 .handle-link {
+  width: 16px;
+  height: 16px;
+  margin: -8px;
   border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-accent);
+}
+
+.handle-rotate svg,
+.handle-link svg {
+  width: 10px;
+  height: 10px;
+  display: block;
 }
 
 .handle-nw,

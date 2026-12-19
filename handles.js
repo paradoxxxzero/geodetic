@@ -23,6 +23,24 @@ const MAX_SIZE = 20
 const EDGE_MIN_PX = 90 // show edge handles only when the box is big on screen
 const OUTSET = 26 // px the rotate/link handles sit outside the box
 
+// Inline icons for the two action handles so rotate and link are told apart
+// at a glance (the resize handles stay plain squares). `currentColor` picks up
+// the handle's themed accent colour; the circular-arrow vs. arrow-to-a-node
+// silhouettes also differ in shape, not just detail.
+const HANDLE_ICONS = {
+  rotate:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<polyline points="21 4 21 10 15 10"/>' +
+    '<path d="M20.5 15a9 9 0 1 1-2-9.4L21 10"/></svg>',
+  link:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<line x1="3" y1="12" x2="13" y2="12"/>' +
+    '<polyline points="9.5 8 13.5 12 9.5 16"/>' +
+    '<circle cx="19" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>',
+}
+
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s]
@@ -38,6 +56,35 @@ const project = p => {
     ((v[0] + 1) / 2) * window.innerWidth,
     ((1 - v[1]) / 2) * window.innerHeight,
   ]
+}
+
+// The outline point(s) extreme along the screen direction (dx, dy) from the
+// centre, so a handle sits on the shape's outline rather than on its bounding
+// box (which floats off curved shapes like circles and diamonds). Several
+// vertices can tie on a flat edge — a rectangle's top edge, a diamond's sloped
+// side — so every point within `eps` of the best projection is averaged: that
+// lands the handle on the edge's midpoint instead of an arbitrary tied vertex,
+// and keeps corner handles clear of the edge handles a diamond's vertices
+// would otherwise share.
+const extremePoint = (pts, cx, cy, dx, dy, eps) => {
+  const scores = pts.map(p => (p[0] - cx) * dx + (p[1] - cy) * dy)
+  let best = -Infinity
+  for (const s of scores) {
+    if (s > best) {
+      best = s
+    }
+  }
+  let x = 0
+  let y = 0
+  let n = 0
+  pts.forEach((p, i) => {
+    if (scores[i] >= best - eps) {
+      x += p[0]
+      y += p[1]
+      n += 1
+    }
+  })
+  return [x / n, y / n]
 }
 
 // Local tangent frame (centre + width/height axes) from the corner points.
@@ -260,44 +307,36 @@ const place = (el, x, y) => {
 }
 
 const positionHandles = box => {
-  const corners = box.points.map(project)
+  const pts = box.points.map(project)
   const [cx, cy] = project(box.center)
-  const minX = Math.min(...corners.map(p => p[0]))
-  const maxX = Math.max(...corners.map(p => p[0]))
-  const minY = Math.min(...corners.map(p => p[1]))
-  const maxY = Math.max(...corners.map(p => p[1]))
+  const minX = Math.min(...pts.map(p => p[0]))
+  const maxX = Math.max(...pts.map(p => p[0]))
+  const minY = Math.min(...pts.map(p => p[1]))
+  const maxY = Math.max(...pts.map(p => p[1]))
   const big = Math.min(maxX - minX, maxY - minY) > EDGE_MIN_PX
+  // Points within this screen distance of the best projection count as the
+  // same extreme, so a flat edge's vertices average to its midpoint.
+  const eps = 0.02 * Math.hypot(maxX - minX, maxY - minY)
 
-  // Corner handles: the four projected corners for a rectangular box (point
-  // order nw,ne,se,sw is not guaranteed, so sort by screen position); the
-  // screen-space bounding box for other shapes — resize scales the outline
-  // radially from the centre, which works for any shape.
-  let cornerPos
-  if (corners.length === 4) {
-    const ordered = [...corners].sort((a, b) => a[1] - b[1] || a[0] - b[0])
-    const top = ordered.slice(0, 2).sort((a, b) => a[0] - b[0])
-    const bottom = ordered.slice(2).sort((a, b) => a[0] - b[0])
-    cornerPos = { nw: top[0], ne: top[1], sw: bottom[0], se: bottom[1] }
-  } else {
-    cornerPos = {
-      nw: [minX, minY],
-      ne: [maxX, minY],
-      sw: [minX, maxY],
-      se: [maxX, maxY],
-    }
+  // Handles sit on the outline: the four corners at the diagonal extremes and
+  // the four edges at the cardinal ones (screen y grows downwards, so north
+  // is -y). Resize scales the outline radially from the centre, which works
+  // for any shape; the handle positions only choose the drag direction.
+  const cornerPos = {
+    nw: extremePoint(pts, cx, cy, -1, -1, eps),
+    ne: extremePoint(pts, cx, cy, 1, -1, eps),
+    sw: extremePoint(pts, cx, cy, -1, 1, eps),
+    se: extremePoint(pts, cx, cy, 1, 1, eps),
+  }
+  const edgePos = {
+    n: extremePoint(pts, cx, cy, 0, -1, eps),
+    e: extremePoint(pts, cx, cy, 1, 0, eps),
+    s: extremePoint(pts, cx, cy, 0, 1, eps),
+    w: extremePoint(pts, cx, cy, -1, 0, eps),
   }
   CORNERS.forEach(type =>
     place(handles[type], cornerPos[type][0], cornerPos[type][1])
   )
-
-  // Edge midpoints (average of adjacent corners) for the 4 edge handles.
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  const edgePos = {
-    n: mid(cornerPos.nw, cornerPos.ne),
-    s: mid(cornerPos.sw, cornerPos.se),
-    w: mid(cornerPos.nw, cornerPos.sw),
-    e: mid(cornerPos.ne, cornerPos.se),
-  }
   EDGES.forEach(type => {
     handles[type].style.display = big ? '' : 'none'
     place(handles[type], edgePos[type][0], edgePos[type][1])
@@ -332,6 +371,11 @@ export const initHandles = () => {
     const el = document.createElement('div')
     el.className = `handle handle-${type}`
     el.dataset.type = type
+    // Action handles carry a glyph so rotate and link are told apart; resize
+    // handles stay plain squares.
+    if (HANDLE_ICONS[type]) {
+      el.innerHTML = HANDLE_ICONS[type]
+    }
     el.addEventListener('pointerdown', e => startDrag(e, type))
     container.append(el)
     handles[type] = el

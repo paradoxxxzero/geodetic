@@ -15,6 +15,9 @@ import {
   shapeTessellation,
   circleFaceUVs,
   outlinePoints,
+  shapeUVs,
+  subdivideTris,
+  subdivideOutline,
 } from './shapes'
 import { DEFAULT_FONT } from './fonts'
 import { makeTextTexture } from './render'
@@ -29,6 +32,12 @@ const FIRST_LAYER = 10
 const BOX_CORNERS = [0, EDGE - 1, 2 * (EDGE - 1), 3 * (EDGE - 1)]
 // The point shape is a dot, not a label: a fixed small size, no text texture.
 const POINT_SIZE = 0.06
+// Conforming tessellation for non-rectangular shapes (see createBox/updateBox):
+// the face is subdivided until no local edge exceeds FACE_TARGET / half-extent
+// (so world edges stay around FACE_TARGET) before being mapped onto the quadric,
+// and the border ribbon is built over the face's boundary loop so stroke and
+// face share the exact same silhouette.
+const FACE_TARGET = 0.12
 
 // Rectangular faces keep the geodesic EDGE x EDGE grid, so the triangle
 // topology is the same for every box; build it once and share it.
@@ -141,11 +150,26 @@ export const createBox = box => {
   // uniform radius, so its label needs an aspect-correct rectangle instead of
   // the shared square (see circleFaceUVs).
   const tess = shapeTessellation(box.shape)
-  const { outline, fans, tris } = tess
+  const { outline, fans } = tess
+  // Conforming tessellation for non-rectangular shapes: subdivide the face
+  // triangles and the outline by the same halving so every vertex can be mapped
+  // onto the quadric and the face + border hug the surface instead of cutting
+  // across it. The target is in local units; dividing by the world half-extent
+  // keeps world edges around FACE_TARGET at any box size.
+  const half =
+    (box.shape === 'circle' ? Math.max(box.width, box.height) : box.width) / 2
+  const target = FACE_TARGET / Math.max(half, 1e-6)
+  const faceTess = rectangular
+    ? null
+    : subdivideTris(outline, tess.tris, target)
+  const border = rectangular ? null : subdivideOutline(outline, target)
+  box.faceMesh = faceTess
+  box.borderMesh = border
+  const faceVerts = faceTess ? faceTess.verts : outline
   const faceUVs =
     box.shape === 'circle' && canvas
-      ? circleFaceUVs(outline, textureAspect)
-      : tess.uvs
+      ? circleFaceUVs(faceVerts, textureAspect)
+      : shapeUVs(faceVerts, tess.square)
   box.points = outlinePoints(
     box.shape,
     box.center,
@@ -154,27 +178,29 @@ export const createBox = box => {
     outline
   )
   applyCurvatureScale(box)
-  box.fans = rectangular ? BOX_CORNERS : fans
+  // Border fans round the sharp corners; each outline corner lands at its index
+  // in the subdivided border loop.
+  box.fans = rectangular ? BOX_CORNERS : fans.map(i => border.cornerAt[i])
 
   // Rectangular boxes keep the geodesic EDGE x EDGE grid (each edge and each
   // cross-section sampled, so the face follows the quadric); every other shape
-  // is an ear-clipped fan over its outline, whose vertices sit on the surface.
+  // is a subdivided fan over its outline, whose vertices sit on the surface.
   // Buffers and topology are allocated once; only positions change when the
   // diagram is transformed.
-  const vertexCount = rectangular ? EDGE * EDGE : outline.length
+  const vertexCount = rectangular ? EDGE * EDGE : faceVerts.length
   const positions = new Float32Array(3 * vertexCount)
   const uvs = new Float32Array(2 * vertexCount)
-  const index = rectangular ? RECTANGULAR_INDEX : tris
+  const index = rectangular ? RECTANGULAR_INDEX : faceTess.tris
   if (!rectangular) {
     uvs.set(faceUVs)
   }
 
-  // The border is a closed ribbon loop of the outline; fans at the sharp
-  // corners keep the joins round at any width.
+  // The border is a closed ribbon over the subdivided outline (the same loop the
+  // face boundary uses); fans at the sharp corners keep the joins round.
   const lineMesh = new Mesh(
     gl,
     createRibbon({
-      samples: rectangular ? 4 * EDGE - 3 : outline.length,
+      samples: rectangular ? 4 * EDGE - 3 : border.verts.length,
       closed: true,
       fans: box.fans,
     })
@@ -207,15 +233,37 @@ export const updateBox = box => {
   const positions = mesh.positionArray
 
   if (box.shape !== 'box') {
-    // The face vertices are the outline points themselves; the border ribbon
-    // loops the same outline with fans at its sharp corners.
-    points.forEach(([x, y, z], i) => {
-      positions[i * 3] = x
-      positions[i * 3 + 1] = y
-      positions[i * 3 + 2] = z
+    // Face and border: map the subdivided local meshes onto the quadric so both
+    // lie on the surface (see createBox). The border loop is the subdivided
+    // outline, the same loop the face boundary uses.
+    const s = curvatureSizeScale(curvature)
+    const [cx, cy, cz] = box.center
+    const fit = ([x, y, z]) =>
+      s === 1
+        ? [x, y, z]
+        : [cx + s * (x - cx), cy + s * (y - cy), cz + s * (z - cz)]
+    const face = outlinePoints(
+      box.shape,
+      box.center,
+      box.width,
+      box.height,
+      box.faceMesh.verts
+    )
+    face.forEach((p, i) => {
+      const q = fit(p)
+      positions[i * 3] = q[0]
+      positions[i * 3 + 1] = q[1]
+      positions[i * 3 + 2] = q[2]
     })
     mesh.setPositions(positions)
-    fillRibbon(line, points, {
+    const loop = outlinePoints(
+      box.shape,
+      box.center,
+      box.width,
+      box.height,
+      box.borderMesh.verts
+    ).map(fit)
+    fillRibbon(line, loop, {
       halfWidth: getLineWidth() / 2,
       closed: true,
       fanIndices: box.fans,
