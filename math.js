@@ -215,6 +215,39 @@ export const curvatureMove = (vertex, from, to) => {
   return vertex
 }
 
+// Rigid rotation of `vertex` about the surface point `center` by `angle`:
+// conjugation of a spin around the polar axis (which fixes the origin) by the
+// origin→center isometry. Like curvatureMove this keeps every vertex on the
+// quadric and preserves the shape of a geodesic polygon, so rotating a box
+// neither deforms it nor lifts it off the surface.
+export const curvatureSpin = (vertex, center, angle) => {
+  if (curvature === 0) {
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const dx = vertex[0] - center[0]
+    const dy = vertex[1] - center[1]
+    vertex[0] = center[0] + dx * cos - dy * sin
+    vertex[1] = center[1] + dx * sin + dy * cos
+    vertex[2] = 1
+    return vertex
+  }
+  const c = curvature < 0 ? -1 : 1
+  const v = toUnit(vertex, curvature)
+  const uc = toUnit(center, curvature)
+  translateNormalizedInverse(v, uc, c)
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const [x, y] = v
+  v[0] = x * cos - y * sin
+  v[1] = x * sin + y * cos
+  translateNormalized(v, uc, c)
+  const back = fromUnit(v, curvature)
+  for (let i = 0; i < 3; i++) {
+    vertex[i] = back[i]
+  }
+  return vertex
+}
+
 // The original empirically-tuned rotations, applied in normalized coordinates.
 const hyperbolicRotate = (vertex, offset) => {
   const [xe, ye, ze] = vertex

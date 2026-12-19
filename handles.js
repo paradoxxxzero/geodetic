@@ -7,10 +7,10 @@ import { createRibbonGeometry, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { boxes } from './objects'
 import { camera, getMode, raycaster, render, scene } from './render'
-import { connectBoxes, surfaceAtRay, surfaceAtScreen } from './actions'
+import { connectBoxes, surfaceAtRay } from './actions'
 import { record } from './history'
 import { updateBox } from './box'
-import { normalize } from './math'
+import { curvatureSpin, normalize } from './math'
 import { selectionColor } from './theme'
 
 const CORNERS = ['nw', 'ne', 'se', 'sw']
@@ -126,11 +126,11 @@ const startDrag = (event, type) => {
     origW: box.width,
     origH: box.height,
     start: [event.clientX, event.clientY],
-    // Rotate works in screen space: the projected centre and corners are the
-    // reference the pointer angle is measured against, so the box turns with
-    // the drag regardless of where it sits on the curved surface.
+    // Rotate measures the pointer angle against the projected centre, so the
+    // box turns with the drag regardless of where it sits on the curved
+    // surface; the turn itself is applied as a surface isometry.
     screenCenter: [cx, cy],
-    screenCorners: orig.map(project),
+    origCenter: [...box.center],
     lastScreenAngle: Math.atan2(event.clientY - cy, event.clientX - cx),
     totalScreenAngle: 0,
     signX: hx >= cx ? 1 : -1,
@@ -172,41 +172,14 @@ const onDragMove = event => {
     }
     drag.lastScreenAngle = angle
     drag.totalScreenAngle += delta
-    // Spin the grab-time corners about the projected centre in screen space,
-    // then drop each back onto the surface. Doing the turn on screen (rather
-    // than in the surface tangent frame) is what makes the box track the drag
-    // at any position and curvature.
-    const cos = Math.cos(drag.totalScreenAngle)
-    const sin = Math.sin(drag.totalScreenAngle)
-    const points = []
-    let ok = true
-    for (const [ox, oy] of drag.screenCorners) {
-      const rx = ox - cx
-      const ry = oy - cy
-      const point = surfaceAtScreen(
-        cx + rx * cos - ry * sin,
-        cy + rx * sin + ry * cos
-      )
-      if (!point) {
-        ok = false
-        break
-      }
-      points.push(point)
-    }
-    if (ok) {
-      box.points = points
-      // A screen-space turn moves the geodesic centroid of the corners; keep
-      // the centre on the rotated box so the handles, the next drag's pivot
-      // and curvature moves stay attached to it.
-      box.center = normalize(
-        points.reduce(
-          (acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4, acc[2] + p[2] / 4],
-          [0, 0, 0]
-        )
-      )
-      updateBox(box)
-      render()
-    }
+    // The screen angle only drives the amount; the turn itself is a rigid
+    // surface isometry about the grab-time centre, so the box stays on the
+    // quadric and undeformed at any position and curvature.
+    box.points = drag.orig.map(point =>
+      curvatureSpin([...point], drag.origCenter, drag.totalScreenAngle)
+    )
+    updateBox(box)
+    render()
     return
   }
   // Resize: map the screen delta to world units using the box's on-screen size.

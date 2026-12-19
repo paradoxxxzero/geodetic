@@ -99,7 +99,9 @@ export const applyCanvasTheme = () => {
 // sizes unchanged. The scale is capped so long labels stay under the canvas
 // size limit (above it the rasteriser silently produces an empty canvas).
 export const TEXT_SCALE = 3
-export const TEXT_LIMIT = 4000
+// Long labels keep the full supersample up to this raster width; beyond it the
+// scale drops (the empty-canvas probe below still guards the hard limit).
+export const TEXT_LIMIT = 6000
 
 export const makeTextTexture = (
   text,
@@ -138,6 +140,13 @@ export const makeTextTexture = (
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = color
+    // A hairline stroke thickens the glyphs: minified on the curved faces,
+    // thin strokes turn to mush while slightly heavier ones stay crisp.
+    ctx.strokeStyle = color
+    ctx.lineWidth = fs / 28
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    ctx.strokeText(text, canvas.width / 2, canvas.height / 2)
     ctx.fillText(text, canvas.width / 2, canvas.height / 2)
     // Some canvas implementations silently drop draws above a size limit;
     // probe the middle row and fall back to a smaller supersample if empty.
