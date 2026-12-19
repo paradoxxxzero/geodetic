@@ -42,6 +42,7 @@ import {
   redoAction,
   newDiagram,
   saveDiagram,
+  saveDotDiagram,
   loadDiagram,
   exportImage,
   duplicateSelected,
@@ -199,7 +200,7 @@ export const initUi = () => {
 
   const fileInput = el('input')
   fileInput.type = 'file'
-  fileInput.accept = '.json,application/json'
+  fileInput.accept = '.json,application/json,.dot,.gv,text/vnd.graphviz'
   fileInput.hidden = true
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0]
@@ -258,7 +259,13 @@ export const initUi = () => {
       saveDiagram()
       toast('Diagram saved')
     }),
-    button('Open', 'Load a diagram from a JSON file', () => fileInput.click()),
+    button('DOT', 'Download the diagram as Graphviz DOT', () => {
+      saveDotDiagram()
+      toast('DOT exported')
+    }),
+    button('Open', 'Load a diagram from a JSON or DOT file', () =>
+      fileInput.click()
+    ),
     button('PNG', 'Export the canvas as a PNG image', () => {
       exportImage()
       toast('PNG exported')

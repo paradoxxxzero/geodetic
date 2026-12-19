@@ -33,6 +33,7 @@ import { setLineWidth } from './lines'
 import { askText } from './dialog'
 import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
+import { toDot, fromDot } from './dot'
 
 const selectedBoxes = () => boxes.filter(box => box.selected)
 const selectedLinks = () => links.filter(link => link.selected)
@@ -609,9 +610,31 @@ export const saveDiagram = () => {
   download('geodetic-diagram.json', URL.createObjectURL(blob), true)
 }
 
+export const saveDotDiagram = () => {
+  saveNow()
+  const blob = new Blob([toDot()], { type: 'text/vnd.graphviz' })
+  download('geodetic-diagram.dot', URL.createObjectURL(blob), true)
+}
+
+// A DOT file announces itself with a strict/digraph/graph header (possibly
+// behind comments); anything else is treated as the JSON format.
+const looksLikeDot = text =>
+  /^(strict\s+)?(digraph|graph)\b/.test(
+    text
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/[^\n]*/g, '')
+      .replace(/#[^\n]*/g, '')
+      .trim()
+  )
+
 export const loadDiagram = async file => {
   try {
-    const data = JSON.parse(await file.text())
+    const text = await file.text()
+    // DOT carries no curvature/grid settings, so the live ones are kept and
+    // only the graph itself is replaced.
+    const data = looksLikeDot(text)
+      ? { ...snapshot(), ...fromDot(text) }
+      : JSON.parse(text)
     record()
     restore(data)
     saveNow()

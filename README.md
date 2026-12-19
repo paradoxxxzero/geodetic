@@ -122,6 +122,17 @@ Edits are autosaved locally, and **Save** / **Open** exchange JSON diagrams whil
 **PNG** exports the current canvas as an image. **New** restores the sample
 diagram. Undo/redo covers diagram edits (not view-only toggles).
 
+**DOT** exports the diagram as [Graphviz](https://graphviz.org) text and **Open**
+also reads it back: every box becomes a node (its text is the `label`, its colour
+the node `color`, its chart position the `pos` attribute) and every link an edge
+(`->` for directed, `--` for undirected, or `-> [dir=none]` inside a digraph).
+Because `pos` carries the chart coordinates, exporting and re-importing at the
+same curvature lands every box back where it was; a DOT file without positions
+lays the nodes out on a centred grid. The parser covers the constructs real DOT
+files use — strict/digraph/graph headers, subgraphs, edge chains, attribute
+lists, default attributes and the three comment styles — so graphs produced by
+or for Graphviz load directly.
+
 ## Code map
 
 - `math.js` — the model, translations/rotations, geodesics and chart conversions
@@ -138,6 +149,7 @@ diagram. Undo/redo covers diagram edits (not view-only toggles).
 - `interact.js` — pointer, touch and keyboard interaction
 - `ui.js`, `actions.js` — floating toolbar/inspector and the commands they call
 - `state.js`, `history.js` — serialization, undo/redo, autosave and file IO
+- `dot.js` — Graphviz DOT serializer and a hand-rolled parser for import/export
 - `theme.js` — UI/canvas themes and independent toggles
 - `dialog.js` — in-page text prompt replacing `window.prompt`
 - `dispose.js` — releases GPU resources when objects are removed or rebuilt
