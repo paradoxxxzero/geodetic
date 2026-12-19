@@ -307,7 +307,9 @@ const place = (el, x, y) => {
 }
 
 const positionHandles = box => {
-  const pts = box.points.map(project)
+  // Prefer the rendered border loop (the subdivided outline) so the handles sit
+  // on the visible silhouette; fall back to the coarse outline for rectangles.
+  const pts = (box.borderPoints || box.points).map(project)
   const [cx, cy] = project(box.center)
   const minX = Math.min(...pts.map(p => p[0]))
   const maxX = Math.max(...pts.map(p => p[0]))

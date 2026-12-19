@@ -165,6 +165,7 @@ export const createBox = box => {
   const border = rectangular ? null : subdivideOutline(outline, target)
   box.faceMesh = faceTess
   box.borderMesh = border
+  box.borderPoints = null
   const faceVerts = faceTess ? faceTess.verts : outline
   const faceUVs =
     box.shape === 'circle' && canvas
@@ -263,6 +264,9 @@ export const updateBox = box => {
       box.height,
       box.borderMesh.verts
     ).map(fit)
+    // The rendered border loop, kept for handle placement so the handles land on
+    // the visible silhouette rather than the coarse outline's chords.
+    box.borderPoints = loop
     fillRibbon(line, loop, {
       halfWidth: getLineWidth() / 2,
       closed: true,
