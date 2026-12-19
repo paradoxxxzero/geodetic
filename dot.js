@@ -10,6 +10,7 @@
 // three comment styles.
 import { boxes, links } from './objects'
 import { chartOf, xy } from './math'
+import { DOT_SHAPE_FROM } from './shapes'
 
 const dotQuote = value =>
   '"' +
@@ -94,6 +95,10 @@ export const toDot = () => {
       const attrs = []
       if (ids[i] !== box.text) {
         attrs.push(`label = ${dotQuote(box.text ?? '')}`)
+      }
+      // The default node shape is a box; only non-rectangular shapes travel.
+      if (box.shape && box.shape !== 'box') {
+        attrs.push(`shape = ${box.shape}`)
       }
       attrs.push(`color = ${dotQuote(toHex(box.color))}`)
       const [x, y] = chartOf(box.center)
@@ -528,6 +533,9 @@ export const fromDot = text => {
       center: xy(chart),
       color: parseColor(node.attrs.color) ?? [0.5, 0.5, 0.5],
       fontSize: 256,
+      // Graphviz shape names map onto the supported set; unknown shapes
+      // (records, composites, …) fall back to a plain box.
+      shape: DOT_SHAPE_FROM[node.attrs.shape] ?? 'box',
     }
   })
   const linksData = edges

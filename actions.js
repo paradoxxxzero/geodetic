@@ -35,6 +35,7 @@ import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
 import { toDot, fromDot } from './dot'
 import { arrowStyle } from './arrow'
+import { boxShape } from './shapes'
 
 const selectedBoxes = () => boxes.filter(box => box.selected)
 const selectedLinks = () => links.filter(link => link.selected)
@@ -237,6 +238,19 @@ export const setBoxFontSize = size => {
   record()
   selected.forEach(box => {
     box.fontSize = Number(size)
+    rebuildBox(box)
+  })
+  render()
+}
+
+export const setBoxShape = shape => {
+  const selected = selectedBoxes()
+  if (!selected.length) {
+    return
+  }
+  record()
+  selected.forEach(box => {
+    box.shape = boxShape(shape)
     rebuildBox(box)
   })
   render()

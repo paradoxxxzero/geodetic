@@ -35,6 +35,7 @@ import {
   toggleFogView,
   setBoxColor,
   setBoxFontSize,
+  setBoxShape,
   setLinkColor,
   setLinkLabel,
   setLinkArrowEnd,
@@ -53,6 +54,7 @@ import {
 import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 import { getLineWidth } from './lines'
 import { ARROW_STYLES, arrowStyle } from './arrow'
+import { BOX_SHAPES, boxShape } from './shapes'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -331,6 +333,17 @@ export const initUi = () => {
   })
   sizeRow.append(el('label', null, 'Size'), sizeInput, sizeValue)
 
+  const shapeRow = el('div', 'field-row')
+  const shapeSelect = el('select', 'tool-select')
+  shapeSelect.title = 'Box shape'
+  BOX_SHAPES.forEach(({ value, label }) => {
+    const option = el('option', null, label)
+    option.value = value
+    shapeSelect.append(option)
+  })
+  shapeSelect.addEventListener('change', () => setBoxShape(shapeSelect.value))
+  shapeRow.append(el('label', null, 'Shape'), shapeSelect)
+
   const linkRow = el('div', 'field-row')
   const linkInput = el('input')
   linkInput.type = 'color'
@@ -386,22 +399,17 @@ export const initUi = () => {
   addArrange('⇕', 'Distribute vertically', () => distributeSelected('v'))
   arrangeRow.append(el('label', null, 'Arrange'), arrangeButtons)
 
-  const hint = el(
-    'div',
-    'field-hint',
-    'Link colour applies to selected links, or all links if none is selected.'
-  )
   panel.append(
     panelTitle,
     textRow,
     colorRow,
     sizeRow,
+    shapeRow,
     linkRow,
     linkLabelRow,
     tailRow,
     headRow,
-    arrangeRow,
-    hint
+    arrangeRow
   )
 
   const help = el('div', 'panel help')
@@ -443,6 +451,19 @@ export const initUi = () => {
     panelTitleText.textContent = `${chosenBoxes.length} box${
       chosenBoxes.length === 1 ? '' : 'es'
     }, ${chosenLinks.length} link${chosenLinks.length === 1 ? '' : 's'}`
+    // The inspector only shows the fields the selection can use: box rows
+    // (text, colour, size) for boxes, link rows (colour, label, arrowheads)
+    // for links; a mixed selection shows both groups.
+    const hasBoxes = chosenBoxes.length > 0
+    const hasLinks = chosenLinks.length > 0
+    textRow.hidden = !hasBoxes
+    colorRow.hidden = !hasBoxes
+    sizeRow.hidden = !hasBoxes
+    shapeRow.hidden = !hasBoxes
+    linkRow.hidden = !hasLinks
+    linkLabelRow.hidden = !hasLinks
+    tailRow.hidden = !hasLinks
+    headRow.hidden = !hasLinks
     // Alignment needs something to align against: only useful with 2+ boxes.
     arrangeRow.hidden = chosenBoxes.length < 2
     if (document.activeElement !== textInput) {
@@ -456,6 +477,10 @@ export const initUi = () => {
       sizeInput.value = String(chosenBoxes[0].fontSize ?? 256)
       sizeValue.textContent = sizeInput.value
     }
+    if (document.activeElement !== shapeSelect) {
+      shapeSelect.value = boxShape(chosenBoxes[0]?.shape ?? 'box')
+    }
+    shapeSelect.disabled = !hasBoxes
     if (document.activeElement !== linkInput) {
       linkInput.value = rgbHex(
         chosenLinks[0]?.color ?? canvasColors[canvasTheme].line

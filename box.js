@@ -13,7 +13,15 @@ import {
 } from 'three'
 import { createRibbonGeometry, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
-import { curve, curveCount, getPoints, surfacePoint } from './math'
+import { curve, curveCount, surfacePoint } from './math'
+import {
+  boxShape,
+  shapeOutline,
+  outlinePoints,
+  cornerFans,
+  earClip,
+  shapeUVs,
+} from './shapes'
 import { makeTextTexture, scene, renderer } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
@@ -24,6 +32,8 @@ const EDGE = curveCount(BOX_PRECISION)
 const FIRST_LAYER = 10
 // Corner indices in the deduped border loop: p1, p2, p3, p4.
 const BOX_CORNERS = [0, EDGE - 1, 2 * (EDGE - 1), 3 * (EDGE - 1)]
+// The point shape is a dot, not a label: a fixed small size, no text texture.
+const POINT_SIZE = 0.06
 
 // Paint order: unselected boxes keep their creation order, then every selected
 // face rises above all unselected boxes, and selected borders sit on top.
@@ -45,22 +55,37 @@ export const updateLayers = () => {
 }
 
 export const createBox = box => {
-  const { canvas, width, height, scale } = makeTextTexture(
-    box.text,
-    box.fontSize
-  )
-  // The texture is supersampled; divide the pixel size back down so the box
-  // keeps its world dimensions.
-  const boxRatio = 0.001 / scale
-  box.width = width * boxRatio
-  box.height = height * boxRatio
-  box.points = getPoints(box.center, box.width, box.height)
+  box.shape = boxShape(box.shape)
+  // The shape the geometry was actually built with; rebuildBox() compares
+  // against it to decide whether the old outline may be rescaled.
+  box.shapeBuilt = box.shape
+  const rectangular = box.shape === 'box'
+  const isPoint = box.shape === 'point'
+  let canvas = null
+  if (isPoint) {
+    box.width = POINT_SIZE
+    box.height = POINT_SIZE
+  } else {
+    const texture = makeTextTexture(box.text, box.fontSize)
+    canvas = texture.canvas
+    // The texture is supersampled; divide the pixel size back down so the box
+    // keeps its world dimensions.
+    const boxRatio = 0.001 / texture.scale
+    box.width = texture.width * boxRatio
+    box.height = texture.height * boxRatio
+  }
+  const outline = shapeOutline(box.shape)
+  box.points = outlinePoints(box.shape, box.center, box.width, box.height)
+  box.fans = rectangular ? BOX_CORNERS : cornerFans(outline)
 
-  // Each edge and each cross-section has EDGE samples, so a box is always an
-  // EDGE x EDGE grid. Allocate the buffers and topology once; only positions
-  // and UVs change when the diagram is transformed.
-  const positions = new Float32Array(3 * EDGE * EDGE)
-  const uvs = new Float32Array(2 * EDGE * EDGE)
+  // Rectangular boxes keep the geodesic EDGE x EDGE grid (each edge and each
+  // cross-section sampled, so the face follows the quadric); every other shape
+  // is an ear-clipped fan over its outline, whose vertices sit on the surface.
+  // Buffers and topology are allocated once; only positions change when the
+  // diagram is transformed.
+  const vertexCount = rectangular ? EDGE * EDGE : outline.length
+  const positions = new Float32Array(3 * vertexCount)
+  const uvs = new Float32Array(2 * vertexCount)
   const geometry = new BufferGeometry()
   geometry.setAttribute(
     'position',
@@ -72,25 +97,30 @@ export const createBox = box => {
   )
 
   const index = []
-  for (let i = 1; i < EDGE; i++) {
-    for (let j = 1; j < EDGE; j++) {
-      const a = (i - 1) * EDGE + j - 1
-      const b = i * EDGE + j - 1
-      const c = (i - 1) * EDGE + j
-      const d = i * EDGE + j
-      index.push(a, b, c, c, b, d)
+  if (rectangular) {
+    for (let i = 1; i < EDGE; i++) {
+      for (let j = 1; j < EDGE; j++) {
+        const a = (i - 1) * EDGE + j - 1
+        const b = i * EDGE + j - 1
+        const c = (i - 1) * EDGE + j
+        const d = i * EDGE + j
+        index.push(a, b, c, c, b, d)
+      }
     }
+  } else {
+    index.push(...earClip(outline))
+    uvs.set(shapeUVs(outline))
+    geometry.attributes.uv.needsUpdate = true
   }
   geometry.setIndex(index)
   geometry.setDrawRange(0, index.length)
 
-  // The border is a closed ribbon loop of the four edges with the shared
-  // corners dropped; fans at the four corners keep the joins round at any
-  // width.
+  // The border is a closed ribbon loop of the outline; fans at the sharp
+  // corners keep the joins round at any width.
   const lineGeometry = createRibbonGeometry({
-    samples: 4 * EDGE - 3,
+    samples: rectangular ? 4 * EDGE - 3 : outline.length,
     closed: true,
-    fans: BOX_CORNERS,
+    fans: box.fans,
   })
 
   // Boxes all live on the same surface, so depth cannot order them reliably;
@@ -98,20 +128,22 @@ export const createBox = box => {
   const material = new MeshBasicMaterial({
     side: DoubleSide,
     color: new Color().fromArray(box.color),
-    map: new CanvasTexture(canvas),
+    map: canvas ? new CanvasTexture(canvas) : null,
     transparent: true,
     opacity: 1,
     depthTest: false,
     depthWrite: false,
   })
-  // Crisp text at any zoom: supersampled texture, mipmaps for downscaling and
-  // anisotropic filtering for the oblique surface view.
-  material.map.needsUpdate = true
-  material.map.colorSpace = SRGBColorSpace
-  material.map.minFilter = LinearMipmapLinearFilter
-  material.map.magFilter = LinearFilter
-  material.map.generateMipmaps = true
-  material.map.anisotropy = renderer.capabilities.getMaxAnisotropy()
+  if (material.map) {
+    // Crisp text at any zoom: supersampled texture, mipmaps for downscaling
+    // and anisotropic filtering for the oblique surface view.
+    material.map.needsUpdate = true
+    material.map.colorSpace = SRGBColorSpace
+    material.map.minFilter = LinearMipmapLinearFilter
+    material.map.magFilter = LinearFilter
+    material.map.generateMipmaps = true
+    material.map.anisotropy = renderer.capabilities.getMaxAnisotropy()
+  }
   const lineMaterial = createStrokeMaterial('#000000')
 
   const boxMesh = new Mesh(geometry, material)
@@ -127,6 +159,32 @@ export const updateBox = box => {
   const { mesh, line, points } = box
 
   const positions = mesh.geometry.attributes.position.array
+
+  if (box.shape !== 'box') {
+    // The face vertices are the outline points themselves; the border ribbon
+    // loops the same outline with fans at its sharp corners.
+    points.forEach(([x, y, z], i) => {
+      positions[i * 3] = x
+      positions[i * 3 + 1] = y
+      positions[i * 3 + 2] = z
+    })
+    mesh.geometry.attributes.position.needsUpdate = true
+    mesh.geometry.computeBoundingSphere()
+    fillRibbon(line.geometry, points, {
+      halfWidth: getLineWidth() / 2,
+      closed: true,
+      fanIndices: box.fans,
+    })
+    line.material.color.set(
+      box.selected
+        ? selectionColor
+        : box.hovered
+          ? canvasColors[canvasTheme].hover
+          : canvasColors[canvasTheme].line
+    )
+    return
+  }
+
   const uvs = mesh.geometry.attributes.uv.array
 
   const [p1, p2, p3, p4] = points
@@ -194,10 +252,15 @@ export const removeBox = box => {
 export const rebuildBox = box => {
   const oldPoints = box.points?.map(point => [...point])
   const oldWidth = box.width
+  // The shape the current geometry was built with, not the (possibly just
+  // changed) box.shape.
+  const oldShape = box.shapeBuilt ?? boxShape(box.shape)
   scene.remove(box.mesh)
   disposeObject(box.mesh)
   createBox(box)
-  if (oldPoints && oldWidth) {
+  // Rescale the old outline radially when only the size/text changed; a shape
+  // change must keep the new outline createBox() just derived.
+  if (oldPoints && oldWidth && oldShape === box.shape) {
     const scale = box.width / oldWidth
     const [cx, cy, cz] = box.center
     box.points = oldPoints.map(([x, y, z]) =>

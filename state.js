@@ -3,6 +3,7 @@ import { boxes, links } from './objects'
 import { curvature, setCurvature } from './math'
 import { clearScene, set, scene, setFog } from './render'
 import { updateBox } from './box'
+import { boxShape } from './shapes'
 import { updateLink } from './link'
 import {
   getSurfaceShading,
@@ -29,6 +30,7 @@ export const snapshot = () => ({
     center: [...box.center],
     color: [...box.color],
     fontSize: box.fontSize ?? 256,
+    shape: box.shape ?? 'box',
     width: box.width,
     height: box.height,
     points: box.points?.map(point => [...point]),
@@ -69,6 +71,7 @@ export const restore = data => {
       center: finitePoint(box.center) ? box.center.slice(0, 3) : [0, 0, 1],
       color: box.color?.slice(0, 3) ?? [0.5, 0.5, 0.5],
       fontSize: Number(box.fontSize) || 256,
+      shape: boxShape(box.shape),
       selected: Boolean(box.selected),
     })
   })
@@ -92,9 +95,13 @@ export const restore = data => {
   set()
   boxes.forEach((box, i) => {
     const saved = data.boxes[i]
-    // Only reuse saved corners when they are finite; otherwise keep the
-    // points createBox() just derived from the (sanitized) center.
-    if (saved.points?.length === 4 && saved.points.every(finitePoint)) {
+    // Only reuse saved corners when they are finite and match the shape's
+    // outline length; otherwise keep the points createBox() just derived from
+    // the (sanitized) center.
+    if (
+      saved.points?.length === box.points?.length &&
+      saved.points.every(finitePoint)
+    ) {
       box.points = saved.points.map(point => point.slice(0, 3))
       updateBox(box)
     }

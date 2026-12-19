@@ -144,6 +144,11 @@ const pointInConvex = (quad, px, py) => {
 const EDGE_SEGMENTS = 8
 const boundaryPolygon = box => {
   const pts = box.points
+  // Dense shape outlines (ellipse, circle, …) already hug the border; only
+  // the four-corner box needs its edges resampled as geodesics.
+  if (pts.length > 12) {
+    return pts
+  }
   const poly = []
   for (let e = 0; e < pts.length; e++) {
     const edge = curve(pts[e], pts[(e + 1) % pts.length], 1 / EDGE_SEGMENTS)

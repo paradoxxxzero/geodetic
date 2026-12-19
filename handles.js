@@ -265,12 +265,24 @@ const positionHandles = box => {
   const maxY = Math.max(...corners.map(p => p[1]))
   const big = Math.min(maxX - minX, maxY - minY) > EDGE_MIN_PX
 
-  // Corner handles at the four projected corners (point order nw,ne,se,sw is
-  // not guaranteed, so sort by screen position).
-  const ordered = [...corners].sort((a, b) => a[1] - b[1] || a[0] - b[0])
-  const top = ordered.slice(0, 2).sort((a, b) => a[0] - b[0])
-  const bottom = ordered.slice(2).sort((a, b) => a[0] - b[0])
-  const cornerPos = { nw: top[0], ne: top[1], sw: bottom[0], se: bottom[1] }
+  // Corner handles: the four projected corners for a rectangular box (point
+  // order nw,ne,se,sw is not guaranteed, so sort by screen position); the
+  // screen-space bounding box for other shapes — resize scales the outline
+  // radially from the centre, which works for any shape.
+  let cornerPos
+  if (corners.length === 4) {
+    const ordered = [...corners].sort((a, b) => a[1] - b[1] || a[0] - b[0])
+    const top = ordered.slice(0, 2).sort((a, b) => a[0] - b[0])
+    const bottom = ordered.slice(2).sort((a, b) => a[0] - b[0])
+    cornerPos = { nw: top[0], ne: top[1], sw: bottom[0], se: bottom[1] }
+  } else {
+    cornerPos = {
+      nw: [minX, minY],
+      ne: [maxX, minY],
+      sw: [minX, maxY],
+      se: [maxX, maxY],
+    }
+  }
   CORNERS.forEach(type =>
     place(handles[type], cornerPos[type][0], cornerPos[type][1])
   )
@@ -278,10 +290,10 @@ const positionHandles = box => {
   // Edge midpoints (average of adjacent corners) for the 4 edge handles.
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
   const edgePos = {
-    n: mid(top[0], top[1]),
-    s: mid(bottom[0], bottom[1]),
-    w: mid(top[0], bottom[0]),
-    e: mid(top[1], bottom[1]),
+    n: mid(cornerPos.nw, cornerPos.ne),
+    s: mid(cornerPos.sw, cornerPos.se),
+    w: mid(cornerPos.nw, cornerPos.sw),
+    e: mid(cornerPos.ne, cornerPos.se),
   }
   EDGES.forEach(type => {
     handles[type].style.display = big ? '' : 'none'
