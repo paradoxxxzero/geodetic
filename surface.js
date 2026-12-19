@@ -17,7 +17,9 @@ export let surface
 // the coordinate grid, both in a single ShaderMaterial so the grid is always
 // perfectly aligned with (and drawn on top of) the surface. State lives here;
 // actions/UI flip it through the setters below.
-let surfaceShading = false
+// The shaded sheet is on by default (it used to be visible-but-invisible);
+// the grid stays opt-in, as it always was.
+let surfaceShading = true
 let gridEnabled = false
 let gridSpacing = 1
 // Until the user drags the spacing slider the grid follows the curvature: the
