@@ -95,7 +95,6 @@ an alternative for common ones:
 | `G` / `S`                | Toggle grid / surface                                                            |
 | `F`                      | Toggle fog                                                                       |
 | `O`                      | Force-directed layout: animate the boxes to equilibrium on the surface           |
-| `Alt` + click            | Print the clicked surface point to the console                                   |
 | `Ctrl` + `Z`             | Undo (add/edit/delete/style/rotate/curvature)                                    |
 | `Ctrl` + `Shift` + `Z`   | Redo                                                                             |
 
@@ -189,7 +188,8 @@ their text.
 - `lines.js` — shared stroke-width state and material factory; the width is in
   world units (a toolbar slider), so strokes scale with zoom like the geometry
   they outline
-- `objects.js` — the five demo boxes and three links
+- `objects.js` — the default diagram: a central box ringed by six satellites
+  covering every node shape and one link per arrowhead style
 - `render.js`, `main.js` — Three.js setup, scene lifecycle, resize handling.
   Changing curvature re-embeds the diagram in place (centres converted through
   the old chart, positions rewritten, backdrop re-sampled) rather than tearing

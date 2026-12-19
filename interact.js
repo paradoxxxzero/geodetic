@@ -28,7 +28,7 @@ import {
 } from './actions'
 import { updateBox } from './box'
 import { boxes, links } from './objects'
-import { curvature, curvatureRotate, surfacePoint, curvatureMove } from './math'
+import { curvature, curvatureRotate, curvatureMove } from './math'
 import {
   camera,
   controls,
@@ -568,14 +568,6 @@ export const interactions = () => {
       },
     })
     .on('tap', e => {
-      if (e.altKey) {
-        raycaster.setFromCamera(pointer(e.x, e.y), camera)
-        const hit = surfaceAtRay(raycaster.ray)
-        if (hit) {
-          console.log(surfacePoint(hit))
-        }
-        return
-      }
       // Remember the last taps so doubletap can verify the pair was a
       // deliberate double-click on the same object.
       raycaster.setFromCamera(pointer(e.x, e.y), camera)

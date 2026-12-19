@@ -119,10 +119,13 @@ export const chartOf = (point, c = curvature) => {
 // hyperbolic/elliptic translations so box orientation is preserved: reflect in
 // the bisector plane, then in the plane containing both points. `c` is the
 // metric of the normalised surface (-1 hyperboloid, +1 sphere).
+//
+// No early-out for target = origin: the reflections self-guard below (bb/nn
+// vanish), but the spherical sign flip at the end is exactly the orientation
+// correction a box at the pole needs (the inside-sphere view mirrors x/y, and
+// flip=-1 in getPoints/outlinePoints pre-compensates for the *translated*
+// case only). Skipping it left boxes at the chart origin upside down at k>0.
 const translateNormalized = (v, target, c) => {
-  if (target[0] === 0 && target[1] === 0) {
-    return v
-  }
   const tp1 = [target[0], target[1], target[2] + 1]
   const tx1 = cross(target, [0, 0, 1])
   if (c < 0) {
