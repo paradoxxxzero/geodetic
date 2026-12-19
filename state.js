@@ -28,7 +28,7 @@ export const snapshot = () => ({
   boxes: boxes.map(box => ({
     text: box.text,
     center: [...box.center],
-    color: [...box.color],
+    color: box.color ? [...box.color] : null,
     textColor: box.textColor ? [...box.textColor] : null,
     fontSize: box.fontSize ?? 256,
     font: box.font,
@@ -71,7 +71,7 @@ export const restore = data => {
     boxes.push({
       text: String(box.text ?? ''),
       center: finitePoint(box.center) ? box.center.slice(0, 3) : [0, 0, 1],
-      color: box.color?.slice(0, 3) ?? [0.5, 0.5, 0.5],
+      color: box.color?.slice(0, 3) ?? null,
       textColor: box.textColor?.slice(0, 3) ?? null,
       fontSize: Number(box.fontSize) || 256,
       // Older saves predate the font field; createBox() falls back to the

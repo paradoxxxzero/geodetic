@@ -111,11 +111,15 @@ export const toDot = () => {
       if (box.font && box.font !== DEFAULT_FONT) {
         attrs.push(`fontname = ${dotQuote(box.font)}`)
       }
-      // The label colour travels as fontcolor; the default black is omitted.
+      // The label colour travels as fontcolor; the theme default is omitted.
       if (box.textColor?.some(channel => channel !== 0)) {
         attrs.push(`fontcolor = ${dotQuote(toHex(box.textColor))}`)
       }
-      attrs.push(`color = ${dotQuote(toHex(box.color))}`)
+      // A node without a colour of its own follows the canvas theme, so the
+      // attribute is omitted and re-imports stay theme-coloured.
+      if (box.color) {
+        attrs.push(`color = ${dotQuote(toHex(box.color))}`)
+      }
       const [x, y] = chartOf(box.center)
       attrs.push(`pos = ${dotQuote(`${fmt(x)},${fmt(y)}`)}`)
       lines.push(`  ${dotQuote(ids[i])} [${attrs.join(', ')}];`)
@@ -764,8 +768,8 @@ export const fromDot = text => {
     return {
       text: labelText(node.attrs.label ?? node.id),
       center: xy(chart),
-      color: fill ?? parseColor(node.attrs.color) ?? [0.5, 0.5, 0.5],
-      // fontcolor tints the label; the default (absent) stays black.
+      color: fill ?? parseColor(node.attrs.color) ?? null,
+      // fontcolor tints the label; the default (absent) follows the theme.
       textColor: parseColor(node.attrs.fontcolor) ?? null,
       fontSize: parseFontSize(node.attrs.fontsize),
       // fontname picks the label family; unrecognised specs fall back to the

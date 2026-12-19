@@ -38,6 +38,9 @@ export const hexToRgb = color => {
   return [r / 255, g / 255, b / 255]
 }
 
+// Hex number (0xrrggbb) -> '#rrggbb' string; palette values are sRGB.
+export const hexCss = color => `#${color.toString(16).padStart(6, '0')}`
+
 // Linear 0..1 float array -> '#rrggbb' (used to bake box face colours).
 export const rgbToHex = (color = [0, 0, 0]) =>
   '#' +

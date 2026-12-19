@@ -1,6 +1,6 @@
 import { Mesh, Texture } from './gl/mesh'
 import { gl, anisotropy, scene } from './gl/renderer'
-import { linearToSrgb, hexToRgb, rgbToHex } from './gl/color'
+import { linearToSrgb, hexToRgb, rgbToHex, hexCss } from './gl/color'
 import { createRibbon, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import {
@@ -80,7 +80,11 @@ export const updateLayers = () => {
 // to the renderer as a linear value that gets encoded on output, which reads
 // brighter than the sRGB value itself; baking the face through the same sRGB
 // encode reproduces that look exactly, so only the label changes.
-const BLACK = [0, 0, 0]
+//
+// Nodes carry no colour of their own by default: the face takes the theme's
+// background and the label the theme's foreground, so a palette change
+// re-skins the diagram (rebuildThemedBoxes). An explicit colour — the
+// inspector, a DOT file, a save — wins over the theme.
 
 // Border colour follows selection / hover / theme.
 const borderColors = box =>
@@ -128,8 +132,12 @@ export const createBox = box => {
   } else {
     // Both colours are baked into the texture: the face (through the sRGB
     // encode, to keep the legacy look) and the label (fontcolor, accurate).
-    const faceHex = rgbToHex(box.color.map(linearToSrgb))
-    const textHex = rgbToHex(box.textColor ?? BLACK)
+    const faceHex = box.color
+      ? rgbToHex(box.color.map(linearToSrgb))
+      : hexCss(canvasColors[canvasTheme].background)
+    const textHex = box.textColor
+      ? rgbToHex(box.textColor.map(linearToSrgb))
+      : hexCss(canvasColors[canvasTheme].line)
     const texture = makeTextTexture(
       box.text,
       box.fontSize,
@@ -218,7 +226,15 @@ export const createBox = box => {
         texture: new Texture(gl, canvas, anisotropy),
         tint: [1, 1, 1, 1],
       }
-    : { type: 'solid', color: [...box.color.map(linearToSrgb), 1] }
+    : {
+        type: 'solid',
+        color: [
+          ...(box.color
+            ? box.color.map(linearToSrgb)
+            : hexToRgb(canvasColors[canvasTheme].background)),
+          1,
+        ],
+      }
 
   const faceMesh = new Mesh(gl, { positions, uvs, index })
   faceMesh.material = material
@@ -364,6 +380,16 @@ export const rebuildBox = box => {
   scene.add(box.mesh)
   scene.add(box.line)
   updateLayers()
+}
+
+// Re-bake the boxes whose face or label follows the theme (no colour of their
+// own) after a palette change; boxes with explicit colours keep them.
+export const rebuildThemedBoxes = () => {
+  boxes.forEach(box => {
+    if (!box.color || !box.textColor) {
+      rebuildBox(box)
+    }
+  })
 }
 
 export const changeBoxText = (box, text) => {

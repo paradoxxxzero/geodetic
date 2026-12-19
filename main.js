@@ -10,13 +10,17 @@ import {
 } from './render'
 import { resize } from './gl/renderer'
 import { rebuildLinkLabels } from './link'
+import { rebuildThemedBoxes } from './box'
 import { initTheme } from './theme'
 import { loadSaved } from './history'
 import { initUi } from './ui'
 import { loadAllFonts } from './fonts'
 import './style.css'
 
-onThemeChange(rebuildLinkLabels)
+onThemeChange(() => {
+  rebuildLinkLabels()
+  rebuildThemedBoxes()
+})
 // Label textures are rasterised synchronously into canvases, and canvas only
 // picks a web font up once it has loaded, so the bundled fonts are fetched
 // before the first diagram is built (set()/loadSaved() below).

@@ -7,41 +7,16 @@ export const links = []
 // fresh load (and New) shows off the editor: a spread of node shapes and one
 // link per arrowhead style. The six satellites sit on a hexagonal ring around
 // the central box, wide enough apart that the labels never collide at the
-// default curvature. Colours are linear RGB, kept distinct on both the light
-// and dark canvas themes.
+// default curvature. Nodes carry no colour of their own: faces and labels
+// follow the canvas theme (see box.js).
 const specs = [
-  { text: 'Geodetic', uv: [0, 0], color: [0.55, 0.8, 0.35] },
-  {
-    text: 'Hyperbolic',
-    uv: [-2.5, 1.45],
-    color: [0.2, 0.55, 0.65],
-    shape: 'ellipse',
-  },
-  {
-    text: 'Elliptic',
-    uv: [2.5, 1.45],
-    color: [0.6, 0.35, 0.85],
-    shape: 'circle',
-  },
-  {
-    text: 'Euclidean',
-    uv: [0, -2.9],
-    color: [0.9, 0.6, 0.2],
-    shape: 'hexagon',
-  },
-  {
-    text: 'Curvature',
-    uv: [2.5, -1.45],
-    color: [0.4, 0.7, 0.9],
-    shape: 'diamond',
-  },
-  {
-    text: 'Geodesic',
-    uv: [-2.5, -1.45],
-    color: [0.95, 0.85, 0.4],
-    shape: 'note',
-  },
-  { text: 'Graphviz', uv: [0, 2.9], color: [0.9, 0.5, 0.5], shape: 'folder' },
+  { text: 'Geodetic', uv: [0, 0] },
+  { text: 'Hyperbolic', uv: [-2.5, 1.45], shape: 'ellipse' },
+  { text: 'Elliptic', uv: [2.5, 1.45], shape: 'circle' },
+  { text: 'Euclidean', uv: [0, -2.9], shape: 'hexagon' },
+  { text: 'Curvature', uv: [2.5, -1.45], shape: 'diamond' },
+  { text: 'Geodesic', uv: [-2.5, -1.45], shape: 'note' },
+  { text: 'Graphviz', uv: [0, 2.9], shape: 'folder' },
 ]
 
 // One head style per link so all six arrowheads are visible on a fresh load;
@@ -60,11 +35,10 @@ const sampleLinks = [
 export const resetToDefaults = () => {
   boxes.length = 0
   links.length = 0
-  specs.forEach(({ text, uv, color, shape }) => {
+  specs.forEach(({ text, uv, shape }) => {
     boxes.push({
       text,
       center: xy(uv),
-      color: [...color],
       fontSize: 256,
       shape,
     })

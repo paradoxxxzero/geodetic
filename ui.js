@@ -621,7 +621,9 @@ export const initUi = () => {
       textInput.disabled = chosenBoxes.length !== 1
     }
     if (chosenBoxes.length && document.activeElement !== colorInput) {
-      colorInput.value = rgbHex(chosenBoxes[0].color)
+      colorInput.value = rgbHex(
+        chosenBoxes[0].color ?? canvasColors[canvasTheme].background
+      )
     }
     if (chosenBoxes.length && document.activeElement !== sizeInput) {
       sizeInput.value = String(chosenBoxes[0].fontSize ?? 256)

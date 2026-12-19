@@ -79,7 +79,6 @@ export const addBoxAt = async point => {
   addBox({
     text,
     center: surfacePoint(point),
-    color: [Math.random(), Math.random(), Math.random()],
     fontSize: 256,
   })
   render()
@@ -94,7 +93,6 @@ export const addBoxCentered = async () => {
   addBox({
     text,
     center: [0, 0, 1],
-    color: [Math.random(), Math.random(), Math.random()],
     fontSize: 256,
   })
   render()
@@ -581,7 +579,7 @@ const cloneBox = (box, du, dv) => {
   const copy = {
     text: box.text,
     center: xy([u + du, v + dv]),
-    color: [...box.color],
+    color: box.color ? [...box.color] : null,
     fontSize: box.fontSize ?? 256,
     textColor: box.textColor ? [...box.textColor] : undefined,
     font: box.font,
@@ -628,7 +626,7 @@ export const copySelected = () => {
   clipboard = selected.map(box => ({
     text: box.text,
     chart: chartOf(box.center),
-    color: [...box.color],
+    color: box.color ? [...box.color] : null,
     fontSize: box.fontSize ?? 256,
     textColor: box.textColor ? [...box.textColor] : undefined,
     font: box.font,
