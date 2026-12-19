@@ -27,9 +27,9 @@ import {
   deleteSelected,
   linkSelected,
   unlinkSelected,
-  resetOrientation,
-  alignHorizontal,
+  centerDiagram,
   cycleCurvature,
+  changeCurvature,
   setCurvatureValue,
   toggleGrid,
   toggleSurface,
@@ -105,6 +105,9 @@ export const initUi = () => {
     'Curvature: hyperbolic — click to cycle',
     cycleCurvature
   )
+  // Quick controls the bottom touch bar also carries: tagged so the toolbar
+  // copy hides on touch devices (see style.css), leaving one visible copy.
+  curvatureButton.dataset.quick = 'curvature'
   const uiButton = button('UI', 'Toggle interface theme', () => {
     toggleUiTheme()
     refresh()
@@ -147,7 +150,14 @@ export const initUi = () => {
     node.dataset.mode = value
     return node
   })
-  const recenterButton = button('Home', 'Recenter the view', resetCamera)
+  const recenterButton = button(
+    'Home',
+    'Recenter the view and centre the diagram at the origin',
+    () => {
+      centerDiagram()
+      resetCamera()
+    }
+  )
   const forceButton = button(
     'Force',
     'Force-directed layout (o): animate the diagram to equilibrium',
@@ -319,11 +329,13 @@ export const initUi = () => {
   })
 
   const gridButton = button('Grid', 'Toggle the grid (g)', toggleGrid)
+  gridButton.dataset.quick = 'grid'
   const surfaceButton = button(
     'Surface',
     'Toggle the surface (s)',
     toggleSurface
   )
+  surfaceButton.dataset.quick = 'surface'
 
   const fileInput = el('input')
   fileInput.type = 'file'
@@ -368,12 +380,6 @@ export const initUi = () => {
     widthControl.valueEl,
     widthControl.trigger,
     surfaceButton,
-    button('Reset', 'Reset selected boxes orientation (r)', resetOrientation),
-    button(
-      'Level',
-      'Turn the selected boxes (or all) horizontal in the viewer perspective',
-      alignHorizontal
-    ),
     separator(),
     button('New', 'Restore the sample diagram', () => {
       newDiagram()
@@ -581,11 +587,14 @@ export const initUi = () => {
     <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
     <p><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+C/V</b> copy / paste</p>
     <p><b>L / U</b> link / unlink &nbsp; <b>R</b> reset orientation</p>
-    <p><b>C / Nav</b> orbit-pan-zoom &nbsp; <b>Home</b> recenter</p>
+    <p><b>C / Nav</b> orbit-pan-zoom &nbsp; <b>Home</b> recenter &amp; centre
+    the diagram</p>
     <p><b>V</b> cycle curvature &nbsp; <b>Wheel / pinch</b> curvature (-5…5)</p>
     <p><b>G / S / F</b> grid / surface / fog &nbsp; grid spacing: drag the
     slider to pin it, click its value to follow the curvature</p>
-    <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>`
+    <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>
+    <p>Touch: the bottom bar holds the quick controls (curvature, grid,
+    surface, mode).</p>`
 
   const refresh = () => {
     const chosenBoxes = boxes.filter(box => box.selected)
@@ -655,6 +664,8 @@ export const initUi = () => {
     widthControl.sync(getLineWidth())
     gridButton.classList.toggle('active', getGridEnabled())
     surfaceButton.classList.toggle('active', getSurfaceShading())
+    touchGridButton.classList.toggle('active', getGridEnabled())
+    touchSurfaceButton.classList.toggle('active', getSurfaceShading())
     curvatureButton.textContent = [-1, 0, 1].some(
       target => Math.abs(curvature - target) < 0.005
     )
@@ -675,11 +686,48 @@ export const initUi = () => {
     forceButton.classList.toggle('active', isForceRunning())
   }
 
+  // Bottom bar with the quick controls, visible on touch devices only. The
+  // toolbar keeps the same actions for pointer devices; on touch the toolbar
+  // copies hide (style.css), so the two bars split the buttons instead of
+  // duplicating them.
+  const touchBar = el('div', 'touch-bar')
+  const touchButton = (label, title, onClick) => {
+    const b = el('button', 'tool-btn', label)
+    b.type = 'button'
+    b.title = title
+    b.addEventListener('click', onClick)
+    touchBar.append(b)
+    return b
+  }
+  touchButton('−', 'Curvature down', () =>
+    changeCurvature(-0.15 * (1 + Math.abs(curvature)))
+  )
+  touchButton('+', 'Curvature up', () =>
+    changeCurvature(0.15 * (1 + Math.abs(curvature)))
+  )
+  touchButton('H/E/S', 'Cycle curvature', cycleCurvature)
+  const touchGridButton = touchButton('Grid', 'Toggle grid', toggleGrid)
+  const touchSurfaceButton = touchButton(
+    'Surf',
+    'Toggle surface',
+    toggleSurface
+  )
+  // Touch: cycle through the interaction modes.
+  const modeOrder = modeDefs.map(([value]) => value)
+  touchButton('Mode', 'Cycle interaction mode', () => {
+    const next =
+      modeOrder[(modeOrder.indexOf(getMode()) + 1) % modeOrder.length]
+    setMode(next)
+    refresh()
+    toast(`Mode: ${next}`)
+  })
+
   document.body.append(
     toolbar,
     panel,
     help,
     fileInput,
+    touchBar,
     curvControl.popover,
     spacingControl.popover,
     widthControl.popover

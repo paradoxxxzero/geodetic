@@ -1,6 +1,13 @@
 // Commands shared by the toolbar, the keyboard and the pointer interactions.
 import { boxes, links, resetToDefaults } from './objects'
-import { addBox, removeBox, changeBoxText, rebuildBox, updateBox } from './box'
+import {
+  addBox,
+  removeBox,
+  changeBoxText,
+  rebuildBox,
+  updateBox,
+  applyCurvatureScale,
+} from './box'
 import { addLink, removeLink, ensureLinkLabel } from './link'
 import {
   curvature,
@@ -163,59 +170,31 @@ export const resetOrientation = () => {
   render()
 }
 
-// Screen-space tilt of the loop's top edge: the edge whose midpoint sits
-// highest on screen. Reading it off the rendered loop (a rect's corners, or the
-// subdivided border for other shapes) keeps this working for every shape — the
-// old corner-index read crashed on outlines with fewer than four points.
-const topEdgeTilt = (loop, width, height) => {
-  const pts = loop.map(p => camera.screenOf(p, width, height))
-  let bestTilt = 0
-  let bestY = Infinity
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i]
-    const b = pts[(i + 1) % pts.length]
-    const midY = (a[1] + b[1]) / 2
-    if (midY < bestY) {
-      bestY = midY
-      bestTilt = Math.atan2(b[1] - a[1], b[0] - a[0])
-    }
-  }
-  return bestTilt
-}
-
-// One-shot: turn the target boxes (the selection, or every box when nothing is
-// selected) about their surface normal so their top edge reads horizontal in
-// the current viewer perspective. The screen-space tilt of the top edge drives
-// a rigid surface spin, mirroring the rotate handle's convention, so the boxes
-// stay on the quadric and undeformed.
-export const alignHorizontal = () => {
-  const selected = selectedBoxes()
-  const targets = selected.length ? selected : boxes
-  if (!targets.length) {
+// Move every box so the diagram's centroid sits at the chart origin: the
+// chart-space mean of the centres is subtracted from each box and the result
+// re-projected onto the surface. Outlines are rebuilt around the new centres
+// with the spin and curvature scale re-applied, mirroring reset().
+export const centerDiagram = () => {
+  if (!boxes.length) {
     return
   }
   record()
-  const width = window.innerWidth
-  const height = window.innerHeight
-  targets.forEach(box => {
-    const loop = box.borderPoints || box.points
-    let tilt = topEdgeTilt(loop, width, height)
-    // Fold to the nearest horizontal so a box never flips upside down.
-    while (tilt > Math.PI / 2) {
-      tilt -= Math.PI
+  const mean = [0, 0]
+  boxes.forEach(box => {
+    const chart = chartOf(box.center)
+    mean[0] += chart[0]
+    mean[1] += chart[1]
+  })
+  mean[0] /= boxes.length
+  mean[1] /= boxes.length
+  boxes.forEach(box => {
+    const chart = chartOf(box.center)
+    box.center = xy([chart[0] - mean[0], chart[1] - mean[1]])
+    box.points = outlinePoints(box.shape, box.center, box.width, box.height)
+    if (box.spin) {
+      box.points = box.points.map(p => curvatureSpin(p, box.center, box.spin))
     }
-    while (tilt < -Math.PI / 2) {
-      tilt += Math.PI
-    }
-    // Spin so the top edge reads horizontal. box.spin tracks the same angle so
-    // the orientation survives a curvature change (reset) and composes with
-    // further rotates; rect boxes read it from the spun points, other shapes
-    // from box.spin in updateBox.
-    box.points = box.points.map(point =>
-      curvatureSpin([...point], box.center, -tilt)
-    )
-    box.spin -= tilt
-    updateBox(box)
+    applyCurvatureScale(box)
   })
   render()
 }

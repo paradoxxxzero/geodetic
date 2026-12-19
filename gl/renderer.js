@@ -51,7 +51,10 @@ export const scene = {
 }
 
 const clearColor = [1, 1, 1]
-export const fog = { enabled: false, color: [1, 1, 1], near: 0.1, far: 40 }
+export const fog = { enabled: true, color: [1, 1, 1], near: 0.1, far: 40 }
+// Fog starts enabled; scene.fog doubles as the enabled marker render.js reads
+// (setFog/toggleFog/snapshot all key off it).
+scene.fog = fog
 
 export const initGL = canvasElement => {
   // Opaque canvas: the backdrop is translucent (0.45) and blends over the clear

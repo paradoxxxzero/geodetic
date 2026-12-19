@@ -17,7 +17,7 @@ import {
 import { getLineWidth, setLineWidth, LINE_WIDTH_DEFAULT } from './lines'
 
 export const snapshot = () => ({
-  version: 1,
+  version: 2,
   curvature,
   gridVisible: getGridEnabled(),
   surfaceVisible: getSurfaceShading(),
@@ -126,5 +126,8 @@ export const restore = data => {
     Number.isFinite(data.gridSpacing) ? data.gridSpacing : 1,
     data.gridSpacingAuto ?? true
   )
-  setFog(Boolean(data.fogEnabled))
+  // v1 saves recorded fogEnabled: false under the old no-fog default; that
+  // flag is an artifact, not a choice, so the current default (on) applies.
+  // v2+ saves carry the user's actual toggle state.
+  setFog((data.version ?? 1) >= 2 ? Boolean(data.fogEnabled) : true)
 }

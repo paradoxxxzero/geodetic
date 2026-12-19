@@ -108,7 +108,14 @@ const disposeTarget = (gl, target) => {
 // A multisampled colour renderbuffer. The default framebuffer's antialias flag
 // does not apply to offscreen textures, so the scene is rendered here and
 // resolved (blitted) into a plain texture afterwards to keep edges smooth.
+// Returns null when multisampling is unavailable or the driver rejects the
+// storage: mobile GPUs vary widely here, and drawing into an incomplete
+// framebuffer would blank the post-processed view, so the caller falls back
+// to rendering the scene straight into the plain target (see bindScene).
 const createMsaa = (gl, width, height, samples) => {
+  if (samples < 2) {
+    return null
+  }
   const renderbuffer = gl.createRenderbuffer()
   gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer)
   gl.renderbufferStorageMultisample(
@@ -126,7 +133,14 @@ const createMsaa = (gl, width, height, samples) => {
     gl.RENDERBUFFER,
     renderbuffer
   )
+  const complete =
+    gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  if (!complete) {
+    gl.deleteRenderbuffer(renderbuffer)
+    gl.deleteFramebuffer(framebuffer)
+    return null
+  }
   return { renderbuffer, framebuffer, width, height }
 }
 
@@ -157,7 +171,9 @@ export const createPostFX = gl => {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   gl.bindVertexArray(null)
 
-  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 4)
+  // MAX_SAMPLES can be 0 (no multisample support at all); never force a
+  // sample count the device did not report.
+  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0)
   let scene = null
   let msaa = null
   let blurA = null
@@ -230,8 +246,12 @@ export const createPostFX = gl => {
 
   // Resolve the multisampled scene buffer into the plain `scene` texture so the
   // bloom/composite passes sample a resolved image. Must run after the scene is
-  // drawn and before bloom/present.
+  // drawn and before bloom/present. Without MSAA the scene was drawn straight
+  // into the plain target, so there is nothing to resolve.
   const resolve = () => {
+    if (!msaa) {
+      return
+    }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.framebuffer)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, scene.framebuffer)
     gl.blitFramebuffer(
@@ -252,11 +272,13 @@ export const createPostFX = gl => {
 
   return {
     resize,
-    // The caller binds this (the multisampled buffer) before rendering the
-    // scene, then calls resolve(), bloom() and present() in order.
+    // The caller binds this (the multisampled buffer, or the plain scene
+    // target when MSAA is unavailable) before rendering the scene, then calls
+    // resolve(), bloom() and present() in order.
     bindScene: () => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.framebuffer)
-      gl.viewport(0, 0, msaa.width, msaa.height)
+      const target = msaa || scene
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
+      gl.viewport(0, 0, target.width, target.height)
     },
     resolve,
     bloom,

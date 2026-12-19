@@ -58,8 +58,8 @@ export const initialize3d = () => {
   controls.update()
 }
 
-// Fog is opt-in: toggled with "f". The crisp default is no fog. `scene.fog`
-// doubles as the enabled marker that the state snapshot reads.
+// Fog is on by default: toggled with "f". `scene.fog` doubles as the enabled
+// marker that the state snapshot reads.
 export const setFog = enabled => {
   scene.fog = enabled ? fog : null
   setFogGL(enabled, hexToRgb(canvasColors[canvasTheme].background), 0.1, 40)
