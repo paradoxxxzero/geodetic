@@ -37,7 +37,8 @@ export const snapshot = () => ({
   links: links.map(link => ({
     boxIndices: link.boxes.map(box => boxes.indexOf(box)),
     color: link.color ?? null,
-    directed: Boolean(link.directed),
+    head: link.head ?? 'none',
+    tail: link.tail ?? 'none',
     label: link.label ?? '',
     selected: Boolean(link.selected),
   })),
@@ -77,6 +78,10 @@ export const restore = data => {
       links.push({
         boxes: pair,
         color: link.color ?? null,
+        // head/tail are the arrowhead styles; older saves carry a single
+        // `directed` flag that createLink maps onto the two ends.
+        head: link.head,
+        tail: link.tail,
         directed: Boolean(link.directed),
         label: String(link.label ?? ''),
         selected: Boolean(link.selected),

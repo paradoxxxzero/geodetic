@@ -37,7 +37,7 @@ import {
   setBoxFontSize,
   setLinkColor,
   setLinkLabel,
-  setLinkDirected,
+  setLinkArrowEnd,
   undoAction,
   redoAction,
   newDiagram,
@@ -52,6 +52,7 @@ import {
 } from './actions'
 import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 import { getLineWidth } from './lines'
+import { ARROW_STYLES, arrowStyle } from './arrow'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -345,16 +346,25 @@ export const initUi = () => {
   )
   linkLabelRow.append(el('label', null, 'Label'), linkLabelInput)
 
-  // Its own row: the field grid has three columns, and a fourth child would
-  // wrap the checkbox under the label of the next line.
-  const arrowRow = el('div', 'field-row')
-  const directedInput = el('input')
-  directedInput.type = 'checkbox'
-  directedInput.title = 'Draw an arrowhead towards the second box'
-  directedInput.addEventListener('change', () =>
-    setLinkDirected(directedInput.checked)
-  )
-  arrowRow.append(el('label', null, 'Arrow'), directedInput)
+  // One row per link end: the arrowhead style is independent at the start
+  // (boxes[0]) and the end (boxes[1]).
+  const makeArrowSelect = (end, title) => {
+    const select = el('select', 'tool-select')
+    select.title = title
+    ARROW_STYLES.forEach(({ value, label }) => {
+      const option = el('option', null, label)
+      option.value = value
+      select.append(option)
+    })
+    select.addEventListener('change', () => setLinkArrowEnd(end, select.value))
+    return select
+  }
+  const tailRow = el('div', 'field-row')
+  const tailSelect = makeArrowSelect('tail', 'Arrowhead at the start box')
+  tailRow.append(el('label', null, 'Start'), tailSelect)
+  const headRow = el('div', 'field-row')
+  const headSelect = makeArrowSelect('head', 'Arrowhead at the end box')
+  headRow.append(el('label', null, 'End'), headSelect)
 
   // Align / distribute act on the selection in screen space.
   const arrangeRow = el('div', 'field-row arrange-row')
@@ -388,7 +398,8 @@ export const initUi = () => {
     sizeRow,
     linkRow,
     linkLabelRow,
-    arrowRow,
+    tailRow,
+    headRow,
     arrangeRow,
     hint
   )
@@ -454,8 +465,14 @@ export const initUi = () => {
       linkLabelInput.value = chosenLinks[0]?.label ?? ''
     }
     linkLabelInput.disabled = !chosenLinks.length
-    directedInput.checked = Boolean(chosenLinks[0]?.directed)
-    directedInput.disabled = !chosenLinks.length
+    if (document.activeElement !== tailSelect) {
+      tailSelect.value = arrowStyle(chosenLinks[0]?.tail ?? 'none')
+    }
+    if (document.activeElement !== headSelect) {
+      headSelect.value = arrowStyle(chosenLinks[0]?.head ?? 'none')
+    }
+    tailSelect.disabled = !chosenLinks.length
+    headSelect.disabled = !chosenLinks.length
 
     if (document.activeElement !== curvatureSlider) {
       curvatureSlider.value = String(curvature)

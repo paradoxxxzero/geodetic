@@ -32,11 +32,44 @@ const toHex = (color = [0.5, 0.5, 0.5]) =>
 
 const fmt = value => String(Math.round(value * 1e4) / 1e4)
 
+// Our arrowhead styles <-> Graphviz arrowhead/arrowtail names. Graphviz has a
+// native diamond head, so every style has a faithful counterpart; the reverse
+// map folds Graphviz's open variants (inv/odot/obox/odiamond) onto the closest
+// style we draw.
+const DOT_HEAD = {
+  none: 'none',
+  arrow: 'normal',
+  open: 'vee',
+  diamond: 'diamond',
+  dot: 'dot',
+  box: 'box',
+}
+const DOT_FROM = {
+  none: 'none',
+  normal: 'arrow',
+  inv: 'open',
+  vee: 'open',
+  diamond: 'diamond',
+  odiamond: 'diamond',
+  dot: 'dot',
+  odot: 'dot',
+  box: 'box',
+  obox: 'box',
+}
+const linkEnds = link => ({
+  head: link.head ?? 'none',
+  tail: link.tail ?? 'none',
+})
+const linkDirected = link => {
+  const { head, tail } = linkEnds(link)
+  return head !== 'none' || tail !== 'none'
+}
+
 // Serialise the current diagram. Positions travel in the `pos` attribute as
 // chart coordinates, so exporting and re-importing at the same curvature
 // lands every box back where it was (chartOf/xy are inverses).
 export const toDot = () => {
-  const directed = links.some(link => link.directed)
+  const directed = links.some(linkDirected)
   // Node ids are the box texts, made unique with a numeric suffix when two
   // boxes share a label; the label attribute then keeps the exact text.
   const used = new Set()
@@ -83,14 +116,30 @@ export const toDot = () => {
       if (link.color) {
         attrs.push(`color = ${dotQuote(toHex(link.color))}`)
       }
-      // A digraph needs `->` for every edge; an undirected link inside one
-      // keeps its meaning through dir = none.
-      if (directed && !link.directed) {
-        attrs.push('dir = none')
+      const { head, tail } = linkEnds(link)
+      if (directed) {
+        // A digraph needs `->` for every edge. `dir` says which ends carry an
+        // arrow (forward = head only, back = tail only, both, none); the
+        // shapes travel as arrowhead/arrowtail. This keeps a tail-only link
+        // from being read back as head-only.
+        if (head !== 'none' && tail !== 'none') {
+          attrs.push('dir = both')
+          attrs.push(`arrowhead = ${DOT_HEAD[head]}`)
+          attrs.push(`arrowtail = ${DOT_HEAD[tail]}`)
+        } else if (head !== 'none') {
+          attrs.push(`arrowhead = ${DOT_HEAD[head]}`)
+        } else if (tail !== 'none') {
+          attrs.push('dir = back')
+          attrs.push(`arrowtail = ${DOT_HEAD[tail]}`)
+        } else {
+          attrs.push('dir = none')
+        }
       }
       const op = directed ? '->' : '--'
-      const tail = attrs.length ? ` [${attrs.join(', ')}]` : ''
-      lines.push(`  ${dotQuote(ids[from])} ${op} ${dotQuote(ids[to])}${tail};`)
+      const suffix = attrs.length ? ` [${attrs.join(', ')}]` : ''
+      lines.push(
+        `  ${dotQuote(ids[from])} ${op} ${dotQuote(ids[to])}${suffix};`
+      )
     })
   }
   lines.push('}')
@@ -488,10 +537,26 @@ export const fromDot = text => {
       if (from === undefined || to === undefined) {
         return null
       }
+      // `dir` decides which ends carry an arrow: forward (the digraph
+      // default) = head only, back = tail only, both = each end, none =
+      // neither. Shapes come from arrowhead/arrowtail, defaulting to a plain
+      // arrow. Undirected edges never carry arrowheads.
+      const dir = edge.attrs.dir ?? (edge.op === '->' ? 'forward' : 'none')
+      let head = 'none'
+      let tail = 'none'
+      if (dir === 'forward') {
+        head = DOT_FROM[edge.attrs.arrowhead] ?? 'arrow'
+      } else if (dir === 'back') {
+        tail = DOT_FROM[edge.attrs.arrowtail] ?? 'arrow'
+      } else if (dir === 'both') {
+        head = DOT_FROM[edge.attrs.arrowhead] ?? 'arrow'
+        tail = DOT_FROM[edge.attrs.arrowtail] ?? head
+      }
       return {
         boxIndices: [from, to],
         color: parseColor(edge.attrs.color) ?? null,
-        directed: edge.op === '->' && edge.attrs.dir !== 'none',
+        head,
+        tail,
         label: String(edge.attrs.label ?? ''),
       }
     })

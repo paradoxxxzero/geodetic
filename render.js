@@ -218,10 +218,15 @@ export const clearScene = () => {
   links.forEach(link => {
     scene.remove(link.line)
     disposeObject(link.line)
-    if (link.arrow) {
-      scene.remove(link.arrow)
-      disposeObject(link.arrow)
-      link.arrow = null
+    // Arrowhead geometries are shared from the arrow.js cache; release only
+    // the per-mesh material.
+    for (const key of ['headMesh', 'tailMesh']) {
+      const mesh = link[key]
+      if (mesh) {
+        scene.remove(mesh)
+        mesh.material.dispose()
+        link[key] = null
+      }
     }
     if (link.labelMesh) {
       scene.remove(link.labelMesh)

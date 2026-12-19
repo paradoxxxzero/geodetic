@@ -34,6 +34,7 @@ import { askText } from './dialog'
 import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
 import { toDot, fromDot } from './dot'
+import { arrowStyle } from './arrow'
 
 const selectedBoxes = () => boxes.filter(box => box.selected)
 const selectedLinks = () => links.filter(link => link.selected)
@@ -267,14 +268,16 @@ export const setLinkLabel = text => {
   render()
 }
 
-export const setLinkDirected = directed => {
+// `end` is 'head' (towards boxes[1]) or 'tail' (towards boxes[0]); style is an
+// arrow.js arrowhead name.
+export const setLinkArrowEnd = (end, style) => {
   const chosen = selectedLinks()
   if (!chosen.length) {
     return
   }
   record()
   chosen.forEach(link => {
-    link.directed = directed
+    link[end] = arrowStyle(style)
   })
   render()
 }

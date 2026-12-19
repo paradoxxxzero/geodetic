@@ -22,12 +22,14 @@ export const resetToDefaults = () => {
       fontSize: 256,
     })
   })
+  // The first sample link carries a head arrow so the per-end arrowhead
+  // styles are visible on a fresh load; the rest stay undirected.
   ;[
-    [0, 1],
-    [2, 4],
-    [3, 1],
-  ].forEach(([a, b]) => {
-    links.push({ boxes: [boxes[a], boxes[b]], color: null })
+    [0, 1, 'arrow'],
+    [2, 4, 'none'],
+    [3, 1, 'none'],
+  ].forEach(([a, b, head]) => {
+    links.push({ boxes: [boxes[a], boxes[b]], color: null, head, tail: 'none' })
   })
 }
 

@@ -271,6 +271,20 @@ canvas {
   accent-color: var(--ui-accent);
 }
 
+.panel select.tool-select {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  background: rgb(127 127 127 / 10%);
+  color: var(--ui-fg);
+}
+
+.panel select.tool-select:disabled {
+  opacity: 0.5;
+}
+
 .toast {
   position: fixed;
   bottom: 20px;

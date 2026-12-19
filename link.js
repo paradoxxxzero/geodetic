@@ -3,8 +3,8 @@ import {
   BufferAttribute,
   StreamDrawUsage,
   MeshBasicMaterial,
-  ConeGeometry,
   Color,
+  Matrix4,
   Mesh,
   Vector3,
   DoubleSide,
@@ -15,7 +15,8 @@ import {
 } from 'three'
 import { createRibbonGeometry, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
-import { curve, curveCount, getPoints } from './math'
+import { curve, curveCount, getPoints, cross } from './math'
+import { arrowGeometry, arrowPlacement, arrowScale, arrowStyle } from './arrow'
 import { makeTextTexture, scene, renderer } from './render'
 import { links } from './objects'
 import { disposeObject } from './dispose'
@@ -23,13 +24,11 @@ import { canvasColors, canvasTheme, selectionColor } from './theme'
 
 const LINK_PRECISION = 1 / 50
 const COUNT = curveCount(LINK_PRECISION)
-
-// Arrowhead geometry and placement: the tip sits ARROW_GAP away from the
-// target centre so the box never hides it.
-const ARROW_LENGTH = 0.07
-const ARROW_RADIUS = 0.022
-const ARROW_GAP = 0.12
 const LABEL_FONT = 96
+
+// Arrowheads sit a little outside the box border so the box (painted on top)
+// never covers the head it points at.
+const ARROW_GAP_FACTOR = 0.7
 
 const configureTexture = texture => {
   texture.colorSpace = SRGBColorSpace
@@ -88,6 +87,25 @@ export const ensureLinkLabel = link => {
   }
 }
 
+// One arrowhead mesh per end; the geometry is swapped for the chosen style and
+// shared from the arrow.js cache, so it is never disposed here.
+const createArrowMesh = () => {
+  const mesh = new Mesh(
+    arrowGeometry('arrow'),
+    new MeshBasicMaterial({
+      color: new Color('#000000'),
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
+    })
+  )
+  mesh.renderOrder = 3
+  mesh.visible = false
+  mesh.userData.style = 'arrow'
+  return mesh
+}
+
 export const createLink = link => {
   // Open ribbon along the geodesic; fans at the two ends round the caps
   // (they sit under the boxes anyway).
@@ -102,20 +120,51 @@ export const createLink = link => {
   line.renderOrder = 2
 
   link.line = line
-  link.arrow = new Mesh(
-    new ConeGeometry(ARROW_RADIUS, ARROW_LENGTH, 10),
-    new MeshBasicMaterial({
-      color: new Color('#000000'),
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    })
-  )
-  link.arrow.renderOrder = 2
-  link.arrow.visible = false
-  scene.add(link.arrow)
+  // Older saves carry a single `directed` flag; map it onto the two ends.
+  if (link.head === undefined && link.tail === undefined) {
+    link.head = link.directed ? 'arrow' : 'none'
+    link.tail = 'none'
+  }
+  link.head = arrowStyle(link.head)
+  link.tail = arrowStyle(link.tail)
+  link.headMesh = createArrowMesh()
+  link.tailMesh = createArrowMesh()
+  scene.add(link.headMesh)
+  scene.add(link.tailMesh)
   ensureLinkLabel(link)
   updateLink(link)
+}
+
+const arrowBasis = new Matrix4()
+const updateArrowEnd = (mesh, box, style, fromStart, geodesic, gap, line) => {
+  if (!mesh) {
+    return
+  }
+  if (style === 'none') {
+    mesh.visible = false
+    return
+  }
+  const placement = arrowPlacement(geodesic, box, fromStart, gap)
+  if (!placement) {
+    mesh.visible = false
+    return
+  }
+  mesh.visible = true
+  if (mesh.userData.style !== style) {
+    mesh.geometry = arrowGeometry(style)
+    mesh.userData.style = style
+  }
+  const [sx, sy, sz] = arrowScale(style, getLineWidth())
+  mesh.scale.set(sx, sy, sz)
+  // Local +x points into the box, +y is the in-surface perpendicular.
+  arrowBasis.makeBasis(
+    new Vector3(...placement.pointing),
+    new Vector3(...placement.perp),
+    new Vector3(...cross(placement.pointing, placement.perp))
+  )
+  mesh.quaternion.setFromRotationMatrix(arrowBasis)
+  mesh.position.set(...placement.tip)
+  mesh.material.color.copy(line.material.color)
 }
 
 export const updateLink = link => {
@@ -137,37 +186,19 @@ export const updateLink = link => {
         : (link.color ?? canvasColors[canvasTheme].line)
   )
 
-  // Arrowhead: walk back from the target end until the tip is ARROW_GAP away
-  // from the centre, then aim the cone along the geodesic tangent.
-  if (link.arrow) {
-    link.arrow.visible = Boolean(link.directed)
-    if (link.directed) {
-      const end = p1p2[p1p2.length - 1]
-      let tip = end
-      let acc = 0
-      for (let i = p1p2.length - 1; i > 0; i--) {
-        const [ax, ay, az] = p1p2[i]
-        const [bx, by, bz] = p1p2[i - 1]
-        acc += Math.hypot(ax - bx, ay - by, az - bz)
-        if (acc >= ARROW_GAP) {
-          tip = p1p2[i]
-          break
-        }
-      }
-      const dir = new Vector3(
-        end[0] - tip[0],
-        end[1] - tip[1],
-        end[2] - tip[2]
-      ).normalize()
-      link.arrow.position.set(
-        tip[0] - (dir.x * ARROW_LENGTH) / 2,
-        tip[1] - (dir.y * ARROW_LENGTH) / 2,
-        tip[2] - (dir.z * ARROW_LENGTH) / 2
-      )
-      link.arrow.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir)
-      link.arrow.material.color.copy(line.material.color)
-    }
-  }
+  // Arrowheads: each end gets its chosen style, placed just outside its box
+  // and aimed along the geodesic (see arrow.js for the placement maths).
+  const gap = getLineWidth() * ARROW_GAP_FACTOR
+  updateArrowEnd(
+    link.headMesh,
+    link.boxes[1],
+    link.head,
+    false,
+    p1p2,
+    gap,
+    line
+  )
+  updateArrowEnd(link.tailMesh, link.boxes[0], link.tail, true, p1p2, gap, line)
 
   // Label sits on the surface at the geodesic midpoint.
   if (link.labelMesh) {
@@ -193,10 +224,15 @@ export const addLink = link => {
 export const removeLink = link => {
   scene.remove(link.line)
   disposeObject(link.line)
-  if (link.arrow) {
-    scene.remove(link.arrow)
-    disposeObject(link.arrow)
-    link.arrow = null
+  // Arrowhead geometries are shared from the arrow.js cache; only the
+  // per-mesh material is ours to release.
+  for (const key of ['headMesh', 'tailMesh']) {
+    const mesh = link[key]
+    if (mesh) {
+      scene.remove(mesh)
+      mesh.material.dispose()
+      link[key] = null
+    }
   }
   if (link.labelMesh) {
     scene.remove(link.labelMesh)

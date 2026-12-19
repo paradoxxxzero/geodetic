@@ -114,7 +114,9 @@ border, so the lines scale with zoom like the geometry they outline. The `?`
 button lists shortcuts. When something is
 selected, an inspector panel appears on the right with the box text, colour and
 font size, plus a link colour (applied to selected links, or to all links when
-none is selected).
+none is selected). Each link end has its own arrowhead dropdown — none, arrow,
+open arrow, diamond, dot or box — so the start and the end can be styled
+independently; the head is placed just outside the box it points at.
 
 The UI theme follows `prefers-color-scheme` on first load; the UI and canvas
 themes can then be toggled independently and are remembered in local storage.
@@ -124,9 +126,11 @@ diagram. Undo/redo covers diagram edits (not view-only toggles).
 
 **DOT** exports the diagram as [Graphviz](https://graphviz.org) text and **Open**
 also reads it back: every box becomes a node (its text is the `label`, its colour
-the node `color`, its chart position the `pos` attribute) and every link an edge
-(`->` for directed, `--` for undirected, or `-> [dir=none]` inside a digraph).
-Because `pos` carries the chart coordinates, exporting and re-importing at the
+the node `color`, its chart position the `pos` attribute) and every link an edge.
+Undirected links use `--` (or `-> [dir=none]` inside a digraph); directed ones use
+`->` with `dir` saying which ends carry an arrow (forward / back / both / none)
+and the shapes stored as `arrowhead` / `arrowtail`, mapped to and from the
+inspector's six styles. Because `pos` carries the chart coordinates, exporting and re-importing at the
 same curvature lands every box back where it was; a DOT file without positions
 lays the nodes out on a centred grid. The parser covers the constructs real DOT
 files use — strict/digraph/graph headers, subgraphs, edge chains, attribute
@@ -138,6 +142,9 @@ or for Graphviz load directly.
 - `math.js` — the model, translations/rotations, geodesics and chart conversions
 - `surface.js` — the backdrop: shaded quadric sheet and coordinate grid in one shader
 - `box.js`, `link.js` — geodesic geometry, updated in place each render
+- `arrow.js` — the six arrowhead styles and the placement maths that walks the
+  link geodesic out of the target box (projected onto the box's own plane) so
+  each head sits just outside the border it points at
 - `ribbon.js` — world-space stroke ribbons: the centreline offset along the
   in-surface perpendicular with round fans at corners/ends, so borders and
   links stay connected at any width and any camera angle
