@@ -91,6 +91,7 @@ an alternative for common ones:
 | `V`                      | Cycle curvature: hyperbolic → Euclidean → spherical                              |
 | `G` / `S`                | Toggle grid / surface                                                            |
 | `F`                      | Toggle fog                                                                       |
+| `O`                      | Force-directed layout: animate the boxes to equilibrium on the surface           |
 | `Alt` + click            | Print the clicked surface point to the console                                   |
 | `Ctrl` + `Z`             | Undo (add/edit/delete/style/rotate/curvature)                                    |
 | `Ctrl` + `Shift` + `Z`   | Redo                                                                             |
@@ -112,11 +113,16 @@ is a unit disk, the hyperbolic one is wide), and clicking the readout hands it
 back. A stroke-width slider sets the world-space width of every link and box
 border, so the lines scale with zoom like the geometry they outline. The `?`
 button lists shortcuts. When something is
-selected, an inspector panel appears on the right with the box text, colour and
-font size, plus a link colour (applied to selected links, or to all links when
-none is selected). Each link end has its own arrowhead dropdown — none, arrow,
-open arrow, diamond, dot or box — so the start and the end can be styled
-independently; the head is placed just outside the box it points at.
+selected, an inspector panel appears on the right with the box text, colour,
+font size and shape, plus a link colour (applied to selected links, or to all
+links when none is selected). Each link end has its own arrowhead dropdown —
+none, arrow, open arrow, diamond, dot or box — so the start and the end can be
+styled independently; the head is placed just outside the box it points at. The
+**Force** button (or `O`) runs a force-directed layout on the surface: pairwise
+repulsion spreads the boxes, link springs pull connected boxes towards a rest
+length, and a weak pull towards the origin keeps the diagram in view. It
+animates until the motion settles, then stops; pressing it again re-runs from
+the current arrangement, and a box being dragged is held still while it runs.
 
 The UI theme follows `prefers-color-scheme` on first load; the UI and canvas
 themes can then be toggled independently and are remembered in local storage.
@@ -129,8 +135,11 @@ also reads it back: every box becomes a node (its text is the `label`, its colou
 the node `color`, its chart position the `pos` attribute) and every link an edge.
 Undirected links use `--` (or `-> [dir=none]` inside a digraph); directed ones use
 `->` with `dir` saying which ends carry an arrow (forward / back / both / none)
-and the shapes stored as `arrowhead` / `arrowtail`, mapped to and from the
-inspector's six styles. Because `pos` carries the chart coordinates, exporting and re-importing at the
+and the arrowheads stored as `arrowhead` / `arrowtail`, mapped to and from the
+inspector's six styles. Box shapes travel as the node `shape` attribute:
+Graphviz names map onto the supported set (box/rectangle/plaintext, ellipse/oval,
+circle, triangle, diamond, hexagon, note, folder, tab, point) and unknown shapes
+fall back to a plain box. Because `pos` carries the chart coordinates, exporting and re-importing at the
 same curvature lands every box back where it was; a DOT file without positions
 lays the nodes out on a centred grid. The parser covers the constructs real DOT
 files use — strict/digraph/graph headers, subgraphs, edge chains, attribute
@@ -142,6 +151,8 @@ or for Graphviz load directly.
 - `math.js` — the model, translations/rotations, geodesics and chart conversions
 - `surface.js` — the backdrop: shaded quadric sheet and coordinate grid in one shader
 - `box.js`, `link.js` — geodesic geometry, updated in place each render
+- `shapes.js` — Graphviz-style box outlines mapped onto the quadric, ear-clipped
+  faces and the DOT shape mapping
 - `arrow.js` — the six arrowhead styles and the placement maths that walks the
   link geodesic out of the target box (projected onto the box's own plane) so
   each head sits just outside the border it points at
@@ -155,6 +166,8 @@ or for Graphviz load directly.
 - `render.js`, `main.js` — Three.js setup, scene lifecycle, resize handling
 - `interact.js` — pointer, touch and keyboard interaction
 - `ui.js`, `actions.js` — floating toolbar/inspector and the commands they call
+- `force.js` — the on-surface force-directed layout: geodesic repulsion, link
+  springs and centring, relaxed to equilibrium with the toolbar toggle
 - `state.js`, `history.js` — serialization, undo/redo, autosave and file IO
 - `dot.js` — Graphviz DOT serializer and a hand-rolled parser for import/export
 - `theme.js` — UI/canvas themes and independent toggles

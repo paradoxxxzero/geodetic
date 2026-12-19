@@ -40,6 +40,7 @@ import {
 } from './render'
 import { record } from './history'
 import { selectionColor } from './theme'
+import { toggleForce, pinBoxes, unpinBoxes } from './force'
 
 export const interactions = () => {
   const pointer = (x, y) => {
@@ -268,6 +269,7 @@ export const interactions = () => {
     pointerIsDown = false
     dragState = null
     rotateState = null
+    unpinBoxes()
     if (linkSource) {
       finishLinkDrag(event.clientX, event.clientY)
       return
@@ -489,6 +491,8 @@ export const interactions = () => {
             last: [e.x0, e.y0],
             total: [0, 0],
           }
+          // Hold the dragged boxes still while a force layout runs.
+          pinBoxes(dragged)
           render()
         },
         move: e => {
@@ -752,6 +756,9 @@ export const interactions = () => {
       toggleSurface()
     } else if (key === 'f') {
       toggleFogView()
+    } else if (key === 'o') {
+      toggleForce()
+      return
     } else if (key === 'arrowleft') {
       e.preventDefault()
       nudge(NUDGE, 0)

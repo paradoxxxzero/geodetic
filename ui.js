@@ -55,6 +55,7 @@ import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 import { getLineWidth } from './lines'
 import { ARROW_STYLES, arrowStyle } from './arrow'
 import { BOX_SHAPES, boxShape } from './shapes'
+import { toggleForce, isForceRunning } from './force'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -130,6 +131,11 @@ export const initUi = () => {
   })
   const recenterButton = button('Home', 'Recenter the view', resetCamera)
   const fitButton = button('Fit', 'Fit the diagram in view', fitView)
+  const forceButton = button(
+    'Force',
+    'Force-directed layout (o): animate the diagram to equilibrium',
+    toggleForce
+  )
   const dupButton = button(
     'Dup',
     'Duplicate selected (Ctrl+D)',
@@ -240,6 +246,7 @@ export const initUi = () => {
     ...modeButtons,
     recenterButton,
     fitButton,
+    forceButton,
     separator(),
     curvatureButton,
     gauge,
@@ -424,6 +431,8 @@ export const initUi = () => {
     <p><b>Edit</b> empty drag marquee-selects &nbsp; <b>View</b> empty drag
     rotates the diagram &nbsp; <b>Plane</b> empty drag glides the view</p>
     <p><b>Nav</b> camera orbit / pan / zoom</p>
+    <p><b>Force / o</b> force-directed layout: boxes glide to equilibrium on
+    the surface, then settle</p>
     <p><b>Drag</b> move &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
     <p><b>Middle / right drag</b> or <b>Space+drag</b> pan &nbsp; <b>c</b> nav</p>
     <p><b>Drag empty space</b> marquee-select &nbsp; <b>Shift</b> add</p>
@@ -527,6 +536,7 @@ export const initUi = () => {
     modeButtons.forEach(node =>
       node.classList.toggle('active', node.dataset.mode === current)
     )
+    forceButton.classList.toggle('active', isForceRunning())
   }
 
   // Visible on-screen controls for touch devices (the long-press quadrants
@@ -561,5 +571,6 @@ export const initUi = () => {
   document.body.append(toolbar, panel, help, fileInput, touchBar)
   onSelectionChange(refresh)
   window.addEventListener('geodetic:mode', refresh)
+  window.addEventListener('geodetic:force', refresh)
   refresh()
 }

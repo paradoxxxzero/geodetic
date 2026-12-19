@@ -12,6 +12,7 @@ import { record } from './history'
 import { updateBox } from './box'
 import { curvatureSpin, normalize } from './math'
 import { selectionColor } from './theme'
+import { pinBoxes, unpinBoxes } from './force'
 
 const CORNERS = ['nw', 'ne', 'se', 'sw']
 const EDGES = ['n', 'e', 's', 'w']
@@ -139,6 +140,8 @@ const startDrag = (event, type) => {
   }
   if (type !== 'link') {
     record()
+    // Hold the box still while a force layout runs.
+    pinBoxes([box])
   }
   if (type === 'link') {
     updatePreview(box.center, event.clientX, event.clientY)
@@ -224,6 +227,7 @@ const onDragEnd = event => {
     return
   }
   const { type, box } = drag
+  unpinBoxes()
   if (type === 'link') {
     const p = new Vector3(
       (2 * event.clientX) / window.innerWidth - 1,
