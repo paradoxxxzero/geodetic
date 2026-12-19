@@ -16,6 +16,23 @@ const FOG_APPLY = /* glsl */ `
   }
 `
 
+// Interleaved gradient noise: a cheap screen-space blue-noise pattern in [0,1).
+// Used to dither the backdrop so the smooth headlight gradient does not band
+// when it is quantised to 8 bits (the steps are most visible in dark tones).
+const IGN = /* glsl */ `
+  float ign(vec2 p) {
+    return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
+  }
+`
+
+// Dither amplitude. The sheet blends over the clear colour at ~0.45 alpha, so
+// noise added here is scaled down by the blend; ~2/255 peak-to-peak in the
+// shader lands at roughly +/-0.5 of a stored level after blending, enough to
+// break the banding without turning flat areas into visible grain.
+const DITHER = /* glsl */ `
+  outColor.rgb += (ign(gl_FragCoord.xy) - 0.5) * (2.0 / 255.0);
+`
+
 // Solid colour: box borders, link ribbons, arrowheads, handles.
 export const SOLID_VS = /* glsl */ `#version 300 es
   in vec3 aPosition;
@@ -106,6 +123,7 @@ export const SURFACE_FS = /* glsl */ `#version 300 es
   in float vFogDepth;
   out vec4 fragColor;
   ${FOG_PARS}
+  ${IGN}
   void main() {
     vec3 origin = uCameraPos;
     vec3 dir = normalize(vWorldPosition - origin);
@@ -152,6 +170,7 @@ export const SURFACE_FS = /* glsl */ `#version 300 es
       float f = smoothstep(uFogRange.x, uFogRange.y, vFogDepth);
       outColor.rgb = mix(outColor.rgb, uFogColor, f);
     }
+    ${DITHER}
     fragColor = outColor;
   }
 `
