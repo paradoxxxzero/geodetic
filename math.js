@@ -144,6 +144,36 @@ const translateNormalized = (v, target, c) => {
   return v
 }
 
+// Inverse of translateNormalized: undo the sign flip, then the two
+// reflections in reverse order (each reflection is an involution).
+const translateNormalizedInverse = (v, target, c) => {
+  if (c > 0) {
+    v[0] *= -1
+    v[1] *= -1
+  }
+  const n = [target[0], target[1], 0]
+  const nn = dot(n, n, c)
+  if (nn !== 0) {
+    const l = (2 * dot(n, [v[0], v[1], 0], c)) / nn
+    v[0] -= l * n[0]
+    v[1] -= l * n[1]
+  }
+  const tp1 = [target[0], target[1], target[2] + 1]
+  const tx1 = cross(target, [0, 0, 1])
+  if (c < 0) {
+    tx1[2] *= -1
+  }
+  const b = cross(tp1, tx1)
+  const bb = dot(b, b, c)
+  if (bb !== 0) {
+    const k = (2 * dot(v, b, c)) / bb
+    for (let i = 0; i < 3; i++) {
+      v[i] -= k * b[i]
+    }
+  }
+  return v
+}
+
 const parabolicTranslate = (vertex, offset) => {
   vertex[0] += offset[0]
   vertex[1] += offset[1]
@@ -158,6 +188,26 @@ export const curvatureTranslate = (vertex, offset) => {
   const v = toUnit(vertex, curvature)
   const target = toUnit(offset, curvature)
   translateNormalized(v, target, curvature < 0 ? -1 : 1)
+  const back = fromUnit(v, curvature)
+  for (let i = 0; i < 3; i++) {
+    vertex[i] = back[i]
+  }
+  return vertex
+}
+
+// Rigid motion of `vertex` that carries the surface point `from` to `to`:
+// the isometry composition T_to ∘ T_from⁻¹, where T_p is the origin→p
+// translation above. Unlike a Euclidean 3D translation this keeps every
+// vertex on the quadric and preserves the shape of a geodesic polygon, so
+// dragging a box neither deforms it nor lifts it off the surface.
+export const curvatureMove = (vertex, from, to) => {
+  if (curvature === 0) {
+    return parabolicTranslate(vertex, [to[0] - from[0], to[1] - from[1]])
+  }
+  const c = curvature < 0 ? -1 : 1
+  const v = toUnit(vertex, curvature)
+  translateNormalizedInverse(v, toUnit(from, curvature), c)
+  translateNormalized(v, toUnit(to, curvature), c)
   const back = fromUnit(v, curvature)
   for (let i = 0; i < 3; i++) {
     vertex[i] = back[i]

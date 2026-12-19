@@ -30,7 +30,14 @@ import {
 } from './actions'
 import { updateBox } from './box'
 import { boxes, links } from './objects'
-import { curvature, curvatureRotate, surfacePoint } from './math'
+import {
+  curvature,
+  curvatureRotate,
+  surfacePoint,
+  chartOf,
+  xy,
+  curvatureMove,
+} from './math'
 import {
   camera,
   controls,
@@ -447,10 +454,15 @@ export const interactions = () => {
           dragRecorded = false
           select(e.x0, e.y0, e.shiftKey, e.ctrlKey, true)
           const dragged = boxes.filter(box => box.selected)
+          // Record the corners/centres at grab time; each move re-derives the
+          // target centre by unprojection and carries the corners there with
+          // the surface isometry (see curvatureMove), so the box stays rigid
+          // and on the surface at every curvature.
           dragState = {
             boxes: dragged,
-            corners: dragged.map(box => box.points.map(projectToScreen)),
-            centers: dragged.map(box => projectToScreen(box.center)),
+            points: dragged.map(box => box.points.map(point => [...point])),
+            centers: dragged.map(box => [...box.center]),
+            screens: dragged.map(box => projectToScreen(box.center)),
             last: [e.x0, e.y0],
             total: [0, 0],
           }
@@ -490,18 +502,34 @@ export const interactions = () => {
           dragState.total[1] += dy
           const [tx, ty] = dragState.total
           dragState.boxes.forEach((box, i) => {
-            const corners = dragState.corners[i].map(([cx, cy]) =>
-              surfaceAtScreen(cx + tx, cy + ty)
-            )
             const center = surfaceAtScreen(
-              dragState.centers[i][0] + tx,
-              dragState.centers[i][1] + ty
+              dragState.screens[i][0] + tx,
+              dragState.screens[i][1] + ty
             )
-            if (!center || corners.some(point => !point)) {
+            if (!center) {
               return
             }
-            box.points = corners
-            box.center = [center.x, center.y, center.z]
+            // Keep the target inside the chart disk: beyond it the sheet
+            // flares away from the camera and the box would shrink to a
+            // sliver (spherical folds at 1/√k like xy() does).
+            const chart = chartOf([center.x, center.y, center.z])
+            const radius = Math.hypot(chart[0], chart[1])
+            const rMax =
+              curvature > 0
+                ? 1 / Math.sqrt(curvature)
+                : curvature < 0
+                  ? 3
+                  : Infinity
+            const scale = radius > rMax ? rMax / radius : 1
+            const target = xy([chart[0] * scale, chart[1] * scale])
+            // Carry the recorded corners by the surface isometry that maps the
+            // grab-time centre onto the target. A Euclidean 3D translation
+            // would lift the corners off the quadric and deform the box; the
+            // isometry keeps them on the surface and rigid.
+            box.points = dragState.points[i].map(point =>
+              curvatureMove([...point], dragState.centers[i], target)
+            )
+            box.center = target
             updateBox(box)
           })
           render()
