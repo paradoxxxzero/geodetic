@@ -16,9 +16,11 @@ import {
   raySurface,
   xy,
   chartOf,
+  chartExtent,
   curvatureSpin,
 } from './math'
 import { canvas } from './gl/renderer'
+import { v3add, v3sub, v3scale, v3dot, v3normalize, v3length } from './gl/math'
 import {
   render,
   reset,
@@ -427,27 +429,64 @@ const screenOf = box => {
 // triangle planes, which sit off the surface.
 export const surfaceAtRay = ray => raySurface(ray.origin, ray.direction)
 
-export const surfaceAtScreen = (x, y) => {
-  const hit = (sx, sy) => {
-    const p = [
-      (2 * sx) / window.innerWidth - 1,
-      1 - (2 * sy) / window.innerHeight,
-    ]
-    raycaster.setFromCamera(p, camera)
-    return surfaceAtRay(raycaster.ray)
+// Chart radius of a surface point: the backdrop is sampled over a square of
+// half-width chartExtent, so this is where the drawn sheet stops.
+const chartRadiusOf = point => {
+  const ch = chartOf(point)
+  return Math.hypot(ch[0], ch[1])
+}
+
+// Rotate a ray toward the camera's view axis (camera -> target) until its
+// unprojected chart radius fits within the drawn surface, returning the hit at
+// the smallest such rotation. The ray direction and the axis are unit vectors,
+// so the rotation is a slerp in the plane they span. Near the edge of a
+// strongly curved surface the raw ray either misses the visible sheet
+// (negative curvature, where the silhouette sits at infinity) or lands far
+// beyond the backdrop; the old step-toward-centre fallback was erratic there
+// and threw dragged boxes off the diagram. Clamping keeps the unprojection
+// continuous and the box on the drawn sheet.
+const clampRayToSurface = ray => {
+  const axis = v3normalize(v3sub(camera.target, camera.position))
+  const d0 = ray.direction
+  const cosTheta = v3dot(d0, axis)
+  const thetaMax = Math.acos(Math.min(1, Math.max(-1, cosTheta)))
+  // Unit vector perpendicular to d0, in the plane spanned by d0 and the axis.
+  const w = v3normalize(v3sub(axis, v3scale(d0, cosTheta)))
+  if (v3length(w) < 1e-9) {
+    return surfaceAtRay({ origin: ray.origin, direction: axis })
   }
-  let point = hit(x, y)
-  if (!point) {
-    // The disk silhouette is round: near the top/bottom rows the requested
-    // point can fall outside it. Step toward the screen centre until the ray
-    // meets the surface so the box still lands on the diagram.
-    const cx = window.innerWidth / 2
-    const cy = window.innerHeight / 2
-    for (let t = 0.1; t <= 1 && !point; t += 0.1) {
-      point = hit(cx + (x - cx) * (1 - t), cy + (y - cy) * (1 - t))
+  const maxR = chartExtent(curvature)
+  const fits = d => {
+    const point = surfaceAtRay({ origin: ray.origin, direction: d })
+    return point !== null && chartRadiusOf(point) <= maxR
+  }
+  // Binary search the smallest rotation of d0 toward the axis that fits.
+  let lo = 0
+  let hi = thetaMax
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2
+    const d = v3add(v3scale(d0, Math.cos(mid)), v3scale(w, Math.sin(mid)))
+    if (fits(d)) {
+      hi = mid
+    } else {
+      lo = mid
     }
   }
-  return point
+  const d = v3add(v3scale(d0, Math.cos(hi)), v3scale(w, Math.sin(hi)))
+  return surfaceAtRay({ origin: ray.origin, direction: d })
+}
+
+export const surfaceAtScreen = (x, y) => {
+  const p = [(2 * x) / window.innerWidth - 1, 1 - (2 * y) / window.innerHeight]
+  raycaster.setFromCamera(p, camera)
+  const point = surfaceAtRay(raycaster.ray)
+  const maxR = chartExtent(curvature)
+  if (point !== null && chartRadiusOf(point) <= maxR) {
+    return point
+  }
+  // The ray missed the visible sheet or landed beyond the drawn surface: clamp
+  // it toward the view axis so the box stays on the diagram, continuously.
+  return clampRayToSurface(raycaster.ray)
 }
 
 const placeBoxAtScreen = (box, x, y) => {

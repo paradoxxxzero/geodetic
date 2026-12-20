@@ -539,9 +539,10 @@ export const interactions = () => {
             // Carry the recorded corners by the surface isometry that maps the
             // grab-time centre onto the target. A Euclidean 3D translation
             // would lift the corners off the quadric and deform the box; the
-            // isometry keeps them on the surface and rigid. There is no
-            // chart-radius clamp: the box follows the mouse at every
-            // curvature instead of being capped near the disk edge.
+            // isometry keeps them on the surface and rigid. No extra clamp is
+            // needed here: surfaceAtScreen already keeps the unprojected target
+            // on the drawn sheet, clamping the ray at the backdrop extent near
+            // the edge of a strongly curved surface.
             const target = center
             box.points = dragState.points[i].map(point =>
               curvatureMove([...point], dragState.centers[i], target)
