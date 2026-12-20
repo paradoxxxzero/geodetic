@@ -410,9 +410,14 @@ export const surfacePoint = point =>
 // o + t·d into the quadric and solve the quadratic in t. The backdrop mesh
 // is only a coarse tessellation of the quadric, so raycasting it lands on
 // triangle planes that sit off the surface (a rotated box would leave the
-// curved plane); solving directly keeps every unprojection exact. Only the
-// visible sheet (z > 0) counts, and the nearest hit on it wins; a ray that
-// misses the disk silhouette returns null.
+// curved plane); solving directly keeps every unprojection exact. The nearest
+// hit in front of the camera wins; a ray that misses returns null.
+//
+// Which sheet counts follows the backdrop shader (gl/shaders.js): for k < 0
+// only the upper sheet (z > 0) is the diagram, but for k > 0 the whole sphere
+// is the surface — the shader draws both hemispheres and the force layout
+// carries boxes across the equator along great circles — so the unprojection
+// must reach both too, or dragging would refuse the half the view shows.
 export const raySurface = (o, d, c = curvature) => {
   const a = c * (d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]
   const b = 2 * (c * (o[0] * d[0] + o[1] * d[1]) + o[2] * d[2])
@@ -432,9 +437,12 @@ export const raySurface = (o, d, c = curvature) => {
     const sq = Math.sqrt(disc)
     roots = [(-b - sq) / (2 * a), (-b + sq) / (2 * a)]
   }
+  // For k <= 0 the diagram is the z > 0 sheet; for k > 0 both hemispheres are
+  // part of the surface, so any hit in front of the camera counts.
+  const upperOnly = c <= 0
   let best = null
   for (const t of roots) {
-    if (t <= 0 || o[2] + t * d[2] <= 0) {
+    if (t <= 0 || (upperOnly && o[2] + t * d[2] <= 0)) {
       continue
     }
     if (best === null || t < best) {
