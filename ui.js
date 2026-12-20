@@ -31,8 +31,8 @@ import {
   cycleCurvature,
   changeCurvature,
   setCurvatureValue,
-  toggleGrid,
-  toggleSurface,
+  cycleSurfaceGrid,
+  surfaceGridLabel,
   changeGridSpacing,
   changeLineWidth,
   setBoxColor,
@@ -343,14 +343,17 @@ export const initUi = () => {
     onInput: value => changeLineWidth(value),
   })
 
-  const gridButton = button('Grid', 'Toggle the grid (g)', toggleGrid)
-  gridButton.dataset.quick = 'grid'
-  const surfaceButton = button(
-    'Surface',
-    'Toggle the surface (s)',
-    toggleSurface
+  // One button cycling surface / grid / both / none (the g / s keys still
+  // toggle each independently). Tagged quick so the touch bar carries it.
+  const surfaceGridButton = button(
+    surfaceGridLabel(),
+    'Cycle surface / grid / both / none',
+    () => {
+      cycleSurfaceGrid()
+      refresh()
+    }
   )
-  surfaceButton.dataset.quick = 'surface'
+  surfaceGridButton.dataset.quick = 'surfacegrid'
 
   const fileInput = el('input')
   fileInput.type = 'file'
@@ -387,14 +390,13 @@ export const initUi = () => {
     curvControl.valueEl,
     curvControl.trigger,
     separator(),
-    gridButton,
+    surfaceGridButton,
     spacingControl.control,
     spacingControl.valueEl,
     spacingControl.trigger,
     widthControl.control,
     widthControl.valueEl,
     widthControl.trigger,
-    surfaceButton,
     separator(),
     button('New', 'Restore the sample diagram', () => {
       newDiagram()
@@ -677,10 +679,12 @@ export const initUi = () => {
     curvControl.sync(curvature)
     spacingControl.sync(getGridSpacing())
     widthControl.sync(getLineWidth())
-    gridButton.classList.toggle('active', getGridEnabled())
-    surfaceButton.classList.toggle('active', getSurfaceShading())
-    touchGridButton.classList.toggle('active', getGridEnabled())
-    touchSurfaceButton.classList.toggle('active', getSurfaceShading())
+    const surfaceGrid = surfaceGridLabel()
+    surfaceGridButton.textContent = surfaceGrid
+    touchSurfaceGridButton.textContent = surfaceGrid
+    const shown = getSurfaceShading() || getGridEnabled()
+    surfaceGridButton.classList.toggle('active', shown)
+    touchSurfaceGridButton.classList.toggle('active', shown)
     curvatureButton.textContent = [-1, 0, 1].some(
       target => Math.abs(curvature - target) < 0.005
     )
@@ -721,11 +725,13 @@ export const initUi = () => {
     changeCurvature(0.15 * (1 + Math.abs(curvature)))
   )
   touchButton('H/E/S', 'Cycle curvature', cycleCurvature)
-  const touchGridButton = touchButton('Grid', 'Toggle grid', toggleGrid)
-  const touchSurfaceButton = touchButton(
-    'Surf',
-    'Toggle surface',
-    toggleSurface
+  const touchSurfaceGridButton = touchButton(
+    surfaceGridLabel(),
+    'Cycle surface / grid / both / none',
+    () => {
+      cycleSurfaceGrid()
+      refresh()
+    }
   )
   // Touch: cycle through the interaction modes.
   const modeOrder = modeDefs.map(([value]) => value)

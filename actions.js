@@ -234,6 +234,35 @@ export const toggleSurface = () => {
   render()
 }
 
+// The Grid and Surface controls are one button cycling surface -> grid ->
+// both -> none; the g / s keys still toggle each independently.
+const SURFACE_GRID_MODES = [
+  { surface: true, grid: false, label: 'Surface' },
+  { surface: false, grid: true, label: 'Grid' },
+  { surface: true, grid: true, label: 'Both' },
+  { surface: false, grid: false, label: 'None' },
+]
+
+const currentSurfaceGrid = () => {
+  const surface = getSurfaceShading()
+  const grid = getGridEnabled()
+  return (
+    SURFACE_GRID_MODES.find(
+      mode => mode.surface === surface && mode.grid === grid
+    ) ?? SURFACE_GRID_MODES[0]
+  )
+}
+
+export const surfaceGridLabel = () => currentSurfaceGrid().label
+
+export const cycleSurfaceGrid = () => {
+  const index = SURFACE_GRID_MODES.indexOf(currentSurfaceGrid())
+  const next = SURFACE_GRID_MODES[(index + 1) % SURFACE_GRID_MODES.length]
+  setSurfaceShading(next.surface)
+  setGridEnabled(next.grid)
+  render()
+}
+
 // Dragging the spacing slider pins the spacing; passing auto = true (clicking
 // the readout) hands it back to the curvature-following default.
 export const changeGridSpacing = (value, auto = false) => {
