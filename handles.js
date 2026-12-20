@@ -22,6 +22,7 @@ const TYPES = [...CORNERS, ...EDGES, 'rotate', 'link']
 const MIN_SIZE = 0.05
 const MAX_SIZE = 20
 const EDGE_MIN_PX = 90 // show edge handles only when the box is big on screen
+const HANDLE_MIN_PX = 40 // hide every handle when the box is smaller on screen
 const OUTSET = 26 // px the rotate/link handles sit outside the box
 const COLLIDE_PX = 18 // handles closer than this read as one; spread them out
 const CORNER_DIRS = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] }
@@ -343,7 +344,17 @@ const positionHandles = box => {
   const maxX = Math.max(...pts.map(p => p[0]))
   const minY = Math.min(...pts.map(p => p[1]))
   const maxY = Math.max(...pts.map(p => p[1]))
-  const big = Math.min(maxX - minX, maxY - minY) > EDGE_MIN_PX
+  const size = Math.min(maxX - minX, maxY - minY)
+  // A far-away box is small on screen, and the fixed-size handles would then
+  // cluster over the node and swallow the pointer events needed to move it.
+  // Hide them until the box is big enough to grab around; zooming in brings
+  // them back.
+  if (size < HANDLE_MIN_PX) {
+    container.style.display = 'none'
+    return
+  }
+  container.style.display = 'block'
+  const big = size > EDGE_MIN_PX
   // Points within this screen distance of the best projection count as the
   // same extreme, so a flat edge's vertices average to its midpoint.
   const eps = 0.02 * Math.hypot(maxX - minX, maxY - minY)
@@ -408,10 +419,12 @@ const positionHandles = box => {
 
 const tick = () => {
   const selected = boxes.filter(b => b.selected)
-  const show = getMode() === 'edit' && selected.length === 1
-  container.style.display = show ? 'block' : 'none'
-  if (show) {
+  if (getMode() === 'edit' && selected.length === 1) {
+    // positionHandles also decides visibility: it hides the handles when the
+    // box is too small on screen to grab around them.
     positionHandles(selected[0])
+  } else {
+    container.style.display = 'none'
   }
   requestAnimationFrame(tick)
 }
