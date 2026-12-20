@@ -136,13 +136,16 @@ export const SURFACE_FS = /* glsl */ `#version 300 es
     float sq = sqrt(disc);
     float t1 = (-qb - sq) / (2.0 * qa);
     float t2 = (-qb + sq) / (2.0 * qa);
-    // For k < 0 only the upper sheet (z > 0) exists in view and the camera sits
-    // outside it, so a z > 0 test picks the visible sheet (matching raySurface()
-    // in math.js). For k > 0 the camera can be INSIDE the sphere, where oblique
-    // rays leave through the lower sheet; keeping only z > 0 there would discard
-    // them and leave the view unclosed (dark corners). Render the whole quadric
-    // for k > 0 and take the nearest hit in front of the camera.
-    float upperOnly = uCurvature < 0.0 ? 1.0 : 0.0;
+    // For k <= 0 the diagram is the z > 0 sheet (matching raySurface() in
+    // math.js): for k < 0 the camera sits outside the bowl, and at k = 0 the
+    // quadric degenerates to the parallel planes z = ±1, of which only z = +1
+    // carries the diagram — the camera orbits inside the slab between them, so
+    // without the test both planes show, split at the horizon. For k > 0 the
+    // camera can be INSIDE the sphere, where oblique rays leave through the
+    // lower sheet; keeping only z > 0 there would discard them and leave the
+    // view unclosed (dark corners). Render the whole quadric for k > 0 and take
+    // the nearest hit in front of the camera.
+    float upperOnly = uCurvature <= 0.0 ? 1.0 : 0.0;
     float t = 1e9;
     if (t1 > 0.0 && (upperOnly < 0.5 || origin.z + t1 * dir.z > 0.0)) t = min(t, t1);
     if (t2 > 0.0 && (upperOnly < 0.5 || origin.z + t2 * dir.z > 0.0)) t = min(t, t2);
