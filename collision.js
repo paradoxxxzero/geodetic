@@ -21,9 +21,9 @@ import { chartOf, surfacePoint, curvatureMove } from './math'
 import { pointInPolygon } from './shapes'
 import { updateBox } from './box'
 import { render } from './render'
-// Circular (force.js imports the predicates above); isPinned/isForceRunning
+// Circular (force.js imports the predicates above); isPinned/isForceRunning/wake
 // are only reached at call time, once both modules are fully evaluated.
-import { isPinned, isForceRunning } from './force'
+import { isPinned, isForceRunning, wake } from './force'
 
 // Chart-space outline of a box.
 export const chartPoly = box => box.points.map(point => chartOf(point))
@@ -178,6 +178,10 @@ const resolveLoop = () => {
 // runs its own collision push already animates the separation, so this stays
 // out of the way.
 export const resolveOverlaps = () => {
+  // A diagram edit (add / drop / resize / paste) may have parked the persistent
+  // force at rest; wake it so the layout re-settles around the change and its
+  // collision push keeps this animation out of the way, as below.
+  wake()
   if (resolving || isForceRunning()) {
     return
   }

@@ -38,6 +38,11 @@ let running = false
 // boxes are dragged).
 let persistent = false
 let frame = 0
+// Set when the persistent loop has parked itself because the layout came to
+// rest; wake() resumes it on the next interaction. Parking (instead of keeping
+// the rAF alive while skipping the draw) is what avoids the browser throttling
+// an idle frame loop down to ~1fps.
+let parked = false
 let elapsed = 0
 const pinned = new Set()
 
@@ -222,13 +227,27 @@ const loop = () => {
     stop()
     return
   }
-  // Persistent mode keeps the loop alive; skip the redraw while the layout is
-  // at rest and nothing is being dragged so an idle editor does not burn
-  // frames on identical pictures.
-  if (!idle || pinned.size) {
-    render()
+  // Persistent mode: while the layout is at rest and nothing is being dragged
+  // there is nothing to redraw, so park the loop instead of requesting frames
+  // for identical pictures. Keeping the rAF alive while skipping the draw is
+  // what lets the browser throttle the idle loop to ~1fps (the tail stutter);
+  // parking removes the idle rAF entirely and wake() resumes on interaction.
+  if (idle && !pinned.size) {
+    parked = true
+    return
   }
+  render()
   frame = requestAnimationFrame(loop)
+}
+
+// Resume a parked persistent loop. Drag/resize pin their boxes (pinBoxes) and
+// diagram edits call resolveOverlaps(), which wake a parked loop so the layout
+// re-settles around the change; a no-op unless the loop is actually parked.
+export const wake = () => {
+  if (parked && running && persistent) {
+    parked = false
+    frame = requestAnimationFrame(loop)
+  }
 }
 
 export const isForceRunning = () => running
@@ -242,6 +261,7 @@ const start = asPersistent => {
   running = true
   persistent = asPersistent
   elapsed = 0
+  parked = false
   pinned.clear()
   frame = requestAnimationFrame(loop)
   window.dispatchEvent(new Event('geodetic:force'))
@@ -275,7 +295,11 @@ export const toggleForcePersistent = () => {
 }
 
 // Boxes being dragged (or handle-resized) are held still while the layout
-// runs, so the simulation does not fight the pointer.
-export const pinBoxes = list => list.forEach(box => pinned.add(box))
+// runs, so the simulation does not fight the pointer. Pinning also wakes a
+// parked persistent loop: the user is interacting, so the layout should run.
+export const pinBoxes = list => {
+  list.forEach(box => pinned.add(box))
+  wake()
+}
 export const unpinBoxes = () => pinned.clear()
 export const isPinned = box => pinned.has(box)
