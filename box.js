@@ -302,10 +302,17 @@ export const updateBox = box => {
     // outline, the same loop the face boundary uses.
     const s = curvatureSizeScale(curvature)
     const [cx, cy, cz] = box.center
+    // The size compensation shrinks toward the centre in world space, which
+    // would lift vertices off the quadric; project back (same as
+    // applyCurvatureScale) so the face stays on the surface at any curvature.
     const fit = ([x, y, z]) =>
       s === 1
         ? [x, y, z]
-        : [cx + s * (x - cx), cy + s * (y - cy), cz + s * (z - cz)]
+        : surfacePoint([
+            cx + s * (x - cx),
+            cy + s * (y - cy),
+            cz + s * (z - cz),
+          ])
     // Rotation about the centre is a surface spin; this branch rebuilds from
     // the local tessellation (box.points is not read), so the angle is applied
     // to the mapped points. Done before the wobble so the stroke follows the
