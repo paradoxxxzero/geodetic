@@ -93,11 +93,11 @@ export const applyCanvasColors = () => {
 const applyPostEffect = () => {
   const dark = canvasTheme === 'dark'
   if (canvasStyle === 'synth') {
-    setPostEffect({ bloom: dark ? 0.9 : 0.45 })
+    setPostEffect({ bloom: dark ? 1.2 : 0.6 })
   } else if (canvasStyle === 'future') {
-    setPostEffect({ scanline: dark ? 0.22 : 0.14 })
+    setPostEffect({ scanline: dark ? 0.4 : 0.26 })
   } else if (canvasStyle === 'blueprint') {
-    setPostEffect({ vignette: 0.45 })
+    setPostEffect({ vignette: 0.8 })
   } else {
     setPostEffect(null)
   }
