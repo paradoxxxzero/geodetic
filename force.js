@@ -12,7 +12,6 @@
 import { boxes, links } from './objects'
 import { render } from './render'
 import { record } from './history'
-import { updateBox } from './box'
 import { curvature, curvatureMove, dot } from './math'
 import { chartPoly, bounds, boxesOverlap } from './collision'
 
@@ -190,12 +189,14 @@ const stepSim = () => {
     maxSpeed = Math.max(maxSpeed, stepSize)
 
     // Carry the box rigidly: the isometry maps the old centre onto the new
-    // one, keeping every outline point on the quadric.
+    // one, keeping every outline point on the quadric. The geometry refill is
+    // left to the render() that follows (its update() rewrites every box once),
+    // so the simulation only moves state here — calling updateBox per substep
+    // would redo identical geometry up to three times per frame.
     const from = box.center
     const to = ununit(nu)
     box.points = box.points.map(point => curvatureMove([...point], from, to))
     box.center = to
-    updateBox(box)
   })
   return maxSpeed
 }
