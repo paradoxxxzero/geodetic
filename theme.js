@@ -37,14 +37,16 @@ export const CANVAS_THEMES = [
     light: {
       background: 0xf7f4eb,
       grid: 0x9db8d6,
-      surface: 0x6488c7,
+      // Monochrome sheet: the dome reads as paper rather than a blue planet,
+      // sitting neutrally between the cream background and the grid lines.
+      surface: 0x858585,
       line: 0x3a3630,
       hover: 0xd97b2f,
     },
     dark: {
       background: 0x23201a,
       grid: 0x718096,
-      surface: 0x40608f,
+      surface: 0x5d5d5d,
       line: 0xece7da,
       hover: 0xf2a95c,
     },

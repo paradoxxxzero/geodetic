@@ -10,6 +10,7 @@ import {
 } from './box'
 import { addLink, removeLink, ensureLinkLabel } from './link'
 import { resolveOverlaps } from './collision'
+import { wake } from './force'
 import {
   curvature,
   setCurvature,
@@ -220,6 +221,8 @@ export const setCurvatureValue = (value, shouldRecord = true) => {
   setCurvature(next)
   reset(oldCurvature)
   render()
+  // A parked persistent force should re-settle at the new curvature.
+  wake()
 }
 
 export const changeCurvature = (delta, shouldRecord = true) =>
