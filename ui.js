@@ -59,7 +59,7 @@ import { getLineWidth } from './lines'
 import { ARROW_STYLES, arrowStyle } from './arrow'
 import { BOX_SHAPES, boxShape } from './shapes'
 import { FONTS } from './fonts'
-import { toggleForce, isForceRunning } from './force'
+import { toggleForce, toggleForcePersistent, isForceRunning } from './force'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -158,11 +158,26 @@ export const initUi = () => {
       resetCamera()
     }
   )
-  const forceButton = button(
-    'Force',
-    'Force-directed layout (o): animate the diagram to equilibrium',
-    toggleForce
-  )
+  // Short press runs the one-shot layout pass; a long press (hold) enables it
+  // persistently until pressed again. The press duration is read off the click
+  // so a hold is told apart from a tap without a timer.
+  const forceButton = el('button', 'tool-btn', 'Force')
+  forceButton.type = 'button'
+  forceButton.title =
+    'Force-directed layout (o): animate to equilibrium; hold to keep it running until pressed again'
+  let forceDownAt = 0
+  forceButton.addEventListener('pointerdown', () => {
+    forceDownAt = Date.now()
+  })
+  // A hold must not pop the touch context menu over the button.
+  forceButton.addEventListener('contextmenu', event => event.preventDefault())
+  forceButton.addEventListener('click', () => {
+    if (Date.now() - forceDownAt >= 500) {
+      toggleForcePersistent()
+    } else {
+      toggleForce()
+    }
+  })
   const dupButton = button(
     'Dup',
     'Duplicate selected (Ctrl+D)',
@@ -574,7 +589,7 @@ export const initUi = () => {
     rotates the diagram</p>
     <p><b>Nav</b> camera orbit / pan / zoom</p>
     <p><b>Force / o</b> force-directed layout: boxes glide to equilibrium on
-    the surface, then settle</p>
+    the surface; hold Force to keep it running until pressed again</p>
     <p><b>Drag</b> move &nbsp; <b>Ctrl</b> fine &nbsp; <b>Alt</b> finer</p>
     <p><b>Middle / right drag</b> or <b>Space+drag</b> pan &nbsp; <b>c</b> nav</p>
     <p><b>Drag empty space</b> marquee-select &nbsp; <b>Shift</b> add</p>

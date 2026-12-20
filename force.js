@@ -29,6 +29,10 @@ const ALPHA = 0.5
 const MAX_FRAMES = 300
 
 let running = false
+// Persistent mode (long press): keep simulating until pressed again instead of
+// stopping once the motion settles, so the layout keeps adjusting (e.g. while
+// boxes are dragged).
+let persistent = false
 let frame = 0
 let elapsed = 0
 const pinned = new Set()
@@ -179,6 +183,7 @@ const stepSim = () => {
 
 const stop = () => {
   running = false
+  persistent = false
   cancelAnimationFrame(frame)
   window.dispatchEvent(new Event('geodetic:force'))
 }
@@ -191,33 +196,62 @@ const loop = () => {
   for (let i = 0; i < SUBSTEPS; i++) {
     speed = stepSim()
   }
-  render()
   elapsed++
-  if (speed < SETTLE || elapsed > MAX_FRAMES) {
+  const idle = speed < SETTLE
+  if (!persistent && (idle || elapsed > MAX_FRAMES)) {
     stop()
     return
+  }
+  // Persistent mode keeps the loop alive; skip the redraw while the layout is
+  // at rest and nothing is being dragged so an idle editor does not burn
+  // frames on identical pictures.
+  if (!idle || pinned.size) {
+    render()
   }
   frame = requestAnimationFrame(loop)
 }
 
 export const isForceRunning = () => running
 
-export const toggleForce = () => {
-  if (running) {
-    stop()
-    return false
-  }
+const start = asPersistent => {
   if (!boxes.length) {
     return false
   }
   // One undo step covers the whole layout run.
   record()
   running = true
+  persistent = asPersistent
   elapsed = 0
   pinned.clear()
   frame = requestAnimationFrame(loop)
   window.dispatchEvent(new Event('geodetic:force'))
   return true
+}
+
+// Short press: one-shot pass that stops once the motion settles (or stop the
+// run that is in flight).
+export const toggleForce = () => {
+  if (running) {
+    stop()
+    return false
+  }
+  return start(false)
+}
+
+// Long press: enable the layout persistently — it keeps simulating until
+// pressed again. Pressing again while persistent stops it; a long press over a
+// one-shot pass in flight holds it open instead of restarting.
+export const toggleForcePersistent = () => {
+  if (running && persistent) {
+    stop()
+    return false
+  }
+  if (running) {
+    persistent = true
+    window.dispatchEvent(new Event('geodetic:force'))
+    return true
+  }
+  return start(true)
 }
 
 // Boxes being dragged (or handle-resized) are held still while the layout
