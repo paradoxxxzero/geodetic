@@ -20,7 +20,7 @@ import {
   polarTessellation,
   subdivideOutline,
 } from './shapes'
-import { makeTextTexture, camera } from './render'
+import { makeTextTexture, camera, getPostStrength } from './render'
 import { boxes } from './objects'
 import { disposeObject } from './dispose'
 import {
@@ -119,13 +119,19 @@ const borderColors = box =>
 // hand-sketched wobble reads clearly. The face boundary moves with the border
 // (same offsets), so the amplitude is no longer capped by the half-width the
 // way a stroke-only wobble had to be; the seed is derived from the label so
-// the pattern is stable per box.
+// the pattern is stable per box. The FX slider scales the amplitude: 0 gives
+// clean plotted lines, 1 the default hand-drawn look.
 const SKETCH_SCALE = 1.7
 const strokeHalf = () =>
   (canvasStyle === 'paper' ? getLineWidth() * SKETCH_SCALE : getLineWidth()) / 2
 const sketchOffsets = (loop, box) =>
   canvasStyle === 'paper'
-    ? wobbleOffsets(loop, seedOf(box.text), strokeHalf() * 3, true)
+    ? wobbleOffsets(
+        loop,
+        seedOf(box.text),
+        strokeHalf() * 3 * getPostStrength(),
+        true
+      )
     : null
 const applyOffsets = (points, offsets) =>
   offsets

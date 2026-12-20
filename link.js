@@ -5,7 +5,7 @@ import { createRibbon, fillRibbon } from './ribbon'
 import { createStrokeMaterial, getLineWidth } from './lines'
 import { curve, curveCount, getPoints, cross } from './math'
 import { arrowUnit, arrowPlacement, arrowScale, arrowStyle } from './arrow'
-import { makeTextTexture } from './render'
+import { makeTextTexture, getPostStrength } from './render'
 import { links } from './objects'
 import { disposeObject } from './dispose'
 import {
@@ -178,14 +178,15 @@ export const updateLink = link => {
 
   // Grid paper sketches links with a thicker marker stroke; the wobble tapers
   // to zero at the ends so the line stays attached to its boxes and arrowheads
-  // (which aim along the true geodesic, p1p2, not the wobbled copy).
+  // (which aim along the true geodesic, p1p2, not the wobbled copy). The FX
+  // slider scales the wobble amplitude like the box borders do.
   const paper = canvasStyle === 'paper'
   const half = (paper ? getLineWidth() * 1.7 : getLineWidth()) / 2
   const drawn = paper
     ? wobble(
         p1p2,
         seedOf(`${boxes[0].text}->${boxes[1].text}`),
-        half * 3,
+        half * 3 * getPostStrength(),
         false,
         true
       )

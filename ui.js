@@ -387,11 +387,13 @@ export const initUi = () => {
     format: value => value.toFixed(3),
     onInput: value => changeLineWidth(value),
   })
-  // Overall strength of the themed post-process effects (bloom / scanline /
-  // vignette); 1 is the per-style default.
+  // Overall strength of the themed signature effects: post-process bloom /
+  // scanline / vignette, or the hand-drawn wobble on grid paper; 1 is the
+  // per-style default.
   const strengthControl = sliderControl({
     label: 'FX',
-    title: 'Post-process effect strength (bloom / scanline / vignette)',
+    title:
+      'Effect strength (bloom / scanline / vignette; sketch wobble on grid paper)',
     min: '0',
     max: '2',
     step: '0.05',
