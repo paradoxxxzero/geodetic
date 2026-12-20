@@ -87,20 +87,32 @@ export const applyCanvasColors = () => {
   applySurfaceColors()
 }
 
+// Overall multiplier for the signature effects, driven by the toolbar's FX
+// slider; 1 is the per-style default below.
+let postStrength = 1
+
 // Map the active canvas style onto a post-process signature. Synthwave gets a
 // neon bloom (stronger on the dark variation, where the neon reads), Futuristic
 // a holo scanline, Blueprint a framed vignette; the rest draw plain.
 const applyPostEffect = () => {
   const dark = canvasTheme === 'dark'
+  const s = postStrength
   if (canvasStyle === 'synth') {
-    setPostEffect({ bloom: dark ? 1.2 : 0.6 })
+    setPostEffect({ bloom: (dark ? 1.2 : 0.6) * s })
   } else if (canvasStyle === 'future') {
-    setPostEffect({ scanline: dark ? 0.4 : 0.26 })
+    setPostEffect({ scanline: (dark ? 0.4 : 0.26) * s })
   } else if (canvasStyle === 'blueprint') {
-    setPostEffect({ vignette: 0.8 })
+    setPostEffect({ vignette: 0.8 * s })
   } else {
     setPostEffect(null)
   }
+}
+
+export const getPostStrength = () => postStrength
+export const setPostStrength = value => {
+  postStrength = Math.max(0, Math.min(2, value))
+  applyPostEffect()
+  render()
 }
 
 export const applyCanvasTheme = () => {

@@ -8,6 +8,8 @@ import {
   getMode,
   setMode,
   resetCamera,
+  getPostStrength,
+  setPostStrength,
 } from './render'
 import { record, canUndo, canRedo } from './history'
 import { rebuildBox } from './box'
@@ -227,6 +229,9 @@ export const initUi = () => {
     }
 
     const slider = makeSlider(false)
+    // Inline mini label so the bare sliders are tellable apart on wide screens
+    // (the mobile trigger already carries the same label).
+    const labelEl = el('span', 'tool-mini-label', label)
     const valueEl = el('span', 'tool-value', format(value))
     if (onValueClick) {
       valueEl.title = onValueClick.title
@@ -295,7 +300,7 @@ export const initUi = () => {
       popValue.textContent = text
     }
 
-    return { control, valueEl, trigger, popover, sync }
+    return { control, labelEl, valueEl, trigger, popover, sync }
   }
 
   const curvControl = sliderControl({
@@ -342,6 +347,18 @@ export const initUi = () => {
     format: value => value.toFixed(3),
     onInput: value => changeLineWidth(value),
   })
+  // Overall strength of the themed post-process effects (bloom / scanline /
+  // vignette); 1 is the per-style default.
+  const strengthControl = sliderControl({
+    label: 'FX',
+    title: 'Post-process effect strength (bloom / scanline / vignette)',
+    min: '0',
+    max: '2',
+    step: '0.05',
+    value: getPostStrength(),
+    format: value => value.toFixed(2),
+    onInput: value => setPostStrength(value),
+  })
 
   // One button cycling surface / grid / both / none (the g / s keys still
   // toggle each independently). Tagged quick so the touch bar carries it.
@@ -386,17 +403,24 @@ export const initUi = () => {
     forceButton,
     separator(),
     curvatureButton,
+    curvControl.labelEl,
     curvControl.control,
     curvControl.valueEl,
     curvControl.trigger,
     separator(),
     surfaceGridButton,
+    spacingControl.labelEl,
     spacingControl.control,
     spacingControl.valueEl,
     spacingControl.trigger,
+    widthControl.labelEl,
     widthControl.control,
     widthControl.valueEl,
     widthControl.trigger,
+    strengthControl.labelEl,
+    strengthControl.control,
+    strengthControl.valueEl,
+    strengthControl.trigger,
     separator(),
     button('New', 'Restore the sample diagram', () => {
       newDiagram()
@@ -679,6 +703,7 @@ export const initUi = () => {
     curvControl.sync(curvature)
     spacingControl.sync(getGridSpacing())
     widthControl.sync(getLineWidth())
+    strengthControl.sync(getPostStrength())
     const surfaceGrid = surfaceGridLabel()
     surfaceGridButton.textContent = surfaceGrid
     touchSurfaceGridButton.textContent = surfaceGrid
@@ -751,7 +776,8 @@ export const initUi = () => {
     touchBar,
     curvControl.popover,
     spacingControl.popover,
-    widthControl.popover
+    widthControl.popover,
+    strengthControl.popover
   )
   // A slider popover closes on an outside tap or Escape; its trigger toggles
   // it. Clicks on the trigger or inside the popover are left alone.

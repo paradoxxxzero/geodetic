@@ -183,6 +183,14 @@ select.tool-select option {
   transform: translate(-50%, -50%);
 }
 
+/* Inline mini label naming a slider on wide screens; the mobile trigger
+   carries the same text, so the inline copy hides there. */
+.tool-mini-label {
+  color: var(--ui-muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
 .tool-value {
   min-width: 4ch;
   color: var(--ui-muted);
@@ -589,7 +597,8 @@ select.tool-select option {
      the horizontally scrolling toolbar fights the scroll for the drag. */
   .toolbar > .tool-gauge,
   .toolbar > .tool-value,
-  .toolbar > .tool-slider {
+  .toolbar > .tool-slider,
+  .toolbar > .tool-mini-label {
     display: none;
   }
 
