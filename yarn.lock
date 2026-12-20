@@ -154,11 +154,6 @@
   resolved "https://registry.yarnpkg.com/@humanwhocodes/retry/-/retry-0.4.3.tgz#c2b9d2e374ee62c586d3adbea87199b1d7a7a6ba"
   integrity sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==
 
-"@interactjs/types@1.10.29":
-  version "1.10.29"
-  resolved "https://registry.yarnpkg.com/@interactjs/types/-/types-1.10.29.tgz#6c778f9cf4c80a814d31fca6bddb2d96724822ca"
-  integrity sha512-m7GrYjsr2xI1TYukxkseshevq432tKQ9c0vwukPdiYMYF5QrWaIjHiavnHIM2KpuBdvNtp5fbW/MnPuUsp4MeQ==
-
 "@isaacs/nonrecursive-glob-match@^1.1.8":
   version "1.1.9"
   resolved "https://registry.yarnpkg.com/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.9.tgz#6e63c958c88f35333f78206f7c8660e2ea374de3"
@@ -548,13 +543,6 @@ imurmurhash@^0.1.4:
   version "0.1.4"
   resolved "https://registry.yarnpkg.com/imurmurhash/-/imurmurhash-0.1.4.tgz#9218b9b2b928a238b13dc4fb6b6d576f231453ea"
   integrity sha512-JmXMZ6wuvDmLiHEml9ykzqO6lwFbof0GG4IkcGaENdCRDDmMVnny7s5HsIgHCbaq0w2MyPhDqkhTUgS2LU2PHA==
-
-interactjs@^1.10.29:
-  version "1.10.29"
-  resolved "https://registry.yarnpkg.com/interactjs/-/interactjs-1.10.29.tgz#dcbb536e88b185c0f6f943cfb328e5157d89467f"
-  integrity sha512-FplxcAOooBwIWF5i/DrUZ/QhqMfziksJJfKGy+dPeyc9ztmIT9VRXeZE89eyWMHvERtcDHWeDRBenBkX5zACgA==
-  dependencies:
-    "@interactjs/types" "1.10.29"
 
 is-extglob@^2.1.1:
   version "2.1.1"

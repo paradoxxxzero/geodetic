@@ -1,4 +1,4 @@
-import { interactions } from './interact'
+import { initGestures } from './gestures'
 import { initHandles } from './handles'
 import {
   camera,
@@ -55,7 +55,9 @@ window.addEventListener('resize', size)
 window.addEventListener('deviceorientation', size)
 size()
 
-interactions()
-initUi()
+// The gesture manager listens on the handles container, so build the handles
+// first; it owns every pointer/wheel/key event for canvas, handles and camera.
 initHandles()
+initUi()
+initGestures()
 render()

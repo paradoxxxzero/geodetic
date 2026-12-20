@@ -161,7 +161,9 @@ const handleAxes = type => {
   return { w: true, h: false }
 }
 
-const startDrag = (event, type) => {
+// The gesture manager owns the pointer listeners and calls these three; the
+// handle drag keeps its own state but no longer attaches window listeners.
+export const beginHandleDrag = (type, event) => {
   if (getMode() !== 'edit') {
     return
   }
@@ -171,12 +173,6 @@ const startDrag = (event, type) => {
   }
   event.preventDefault()
   event.stopPropagation()
-  // Keep receiving the drag even if the pointer leaves the small handle.
-  try {
-    event.currentTarget.setPointerCapture(event.pointerId)
-  } catch {
-    // Capture is best-effort; the window listeners below still drive the drag.
-  }
   const orig = box.points.map(p => [...p])
   const [cx, cy] = project(box.center)
   const [hx, hy] = [handles[type].offsetLeft, handles[type].offsetTop]
@@ -210,11 +206,9 @@ const startDrag = (event, type) => {
   if (type === 'link') {
     updatePreview(box.center, event.clientX, event.clientY)
   }
-  window.addEventListener('pointermove', onDragMove)
-  window.addEventListener('pointerup', onDragEnd)
 }
 
-const onDragMove = event => {
+export const moveHandleDrag = event => {
   if (!drag) {
     return
   }
@@ -297,7 +291,7 @@ const onDragMove = event => {
   render()
 }
 
-const onDragEnd = event => {
+export const endHandleDrag = event => {
   if (!drag) {
     return
   }
@@ -326,8 +320,6 @@ const onDragEnd = event => {
     }
   }
   drag = null
-  window.removeEventListener('pointermove', onDragMove)
-  window.removeEventListener('pointerup', onDragEnd)
 }
 
 const place = (el, x, y) => {
@@ -442,7 +434,8 @@ export const initHandles = () => {
     if (HANDLE_ICONS[type]) {
       el.innerHTML = HANDLE_ICONS[type]
     }
-    el.addEventListener('pointerdown', e => startDrag(e, type))
+    // Pointer input for the handles is owned by the gesture manager, which
+    // listens on the container and dispatches by handle type.
     container.append(el)
     handles[type] = el
   })

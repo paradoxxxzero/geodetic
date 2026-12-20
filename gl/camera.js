@@ -100,11 +100,9 @@ export class OrbitControls {
     this._sphericalDelta = { theta: 0, phi: 0 }
     this._scale = 1
     this._changeListeners = []
-    this._drag = null
-    // Active pointers for multi-touch: one drives rotate/pan, two drive pinch.
-    this._pointers = new Map()
-    this._pinchDist = null
-    this._attach()
+    // This is a pure camera controller: the gesture manager owns every pointer
+    // and wheel event and calls rotate/pan/dolly/update, so no DOM listeners
+    // live here any more.
   }
 
   addEventListener(type, listener) {
@@ -115,100 +113,6 @@ export class OrbitControls {
 
   _emitChange() {
     this._changeListeners.forEach(listener => listener())
-  }
-
-  _attach() {
-    const dom = this.dom
-    const pinchDistance = () => {
-      const [a, b] = [...this._pointers.values()]
-      return Math.hypot(a.x - b.x, a.y - b.y)
-    }
-    this._onDown = event => {
-      if (!this.enabled) {
-        return
-      }
-      // Best-effort capture (a synthetic pointer has no active pointer to grab).
-      try {
-        dom.setPointerCapture(event.pointerId)
-      } catch {
-        // ignore
-      }
-      this._pointers.set(event.pointerId, {
-        x: event.clientX,
-        y: event.clientY,
-      })
-      if (this._pointers.size === 2) {
-        // A second finger cancels the single-pointer drag and starts a pinch.
-        this._drag = null
-        this._pinchDist = pinchDistance()
-      } else {
-        this._drag = {
-          x: event.clientX,
-          y: event.clientY,
-          button: event.button,
-        }
-      }
-    }
-    this._onMove = event => {
-      if (!this.enabled || !this._pointers.has(event.pointerId)) {
-        return
-      }
-      this._pointers.set(event.pointerId, {
-        x: event.clientX,
-        y: event.clientY,
-      })
-      if (this._pointers.size >= 2) {
-        // Pinch: spreading dollies in, contracting out (multiplicative).
-        if (!this.enableZoom) {
-          return
-        }
-        const d = pinchDistance()
-        if (this._pinchDist && d > 1e-3) {
-          this.dolly(this._pinchDist / d)
-        }
-        this._pinchDist = d
-        this.update()
-        return
-      }
-      if (!this._drag) {
-        return
-      }
-      const dx = event.clientX - this._drag.x
-      const dy = event.clientY - this._drag.y
-      this._drag.x = event.clientX
-      this._drag.y = event.clientY
-      if (this._drag.button === 2 || this._drag.button === 1) {
-        this.pan(dx, dy)
-      } else {
-        this.rotate(dx, dy)
-      }
-      this.update()
-    }
-    this._onUp = event => {
-      this._pointers.delete(event.pointerId)
-      if (this._pointers.size < 2) {
-        this._pinchDist = null
-      }
-      this._drag = null
-      if (dom.hasPointerCapture(event.pointerId)) {
-        dom.releasePointerCapture(event.pointerId)
-      }
-    }
-    this._onWheel = event => {
-      if (!this.enabled || !this.enableZoom) {
-        return
-      }
-      event.preventDefault()
-      this.dolly(event.deltaY > 0 ? 1 / 0.95 : 0.95)
-      this.update()
-    }
-    this._onContext = event => event.preventDefault()
-    dom.addEventListener('pointerdown', this._onDown)
-    dom.addEventListener('pointermove', this._onMove)
-    dom.addEventListener('pointerup', this._onUp)
-    dom.addEventListener('pointercancel', this._onUp)
-    dom.addEventListener('wheel', this._onWheel, { passive: false })
-    dom.addEventListener('contextmenu', this._onContext)
   }
 
   rotate(dx, dy) {
@@ -266,13 +170,9 @@ export class OrbitControls {
     this._emitChange()
   }
 
+  // No DOM listeners to detach any more (the gesture manager owns input);
+  // this only drops the change subscribers.
   dispose() {
-    const dom = this.dom
-    dom.removeEventListener('pointerdown', this._onDown)
-    dom.removeEventListener('pointermove', this._onMove)
-    dom.removeEventListener('pointerup', this._onUp)
-    dom.removeEventListener('pointercancel', this._onUp)
-    dom.removeEventListener('wheel', this._onWheel)
-    dom.removeEventListener('contextmenu', this._onContext)
+    this._changeListeners.length = 0
   }
 }

@@ -195,7 +195,9 @@ their text.
   the old chart, positions rewritten, backdrop re-sampled) rather than tearing
   the scene down, so a wheel/pinch step never re-rasterises text or reallocates
   geometry
-- `interact.js` — pointer, touch and keyboard interaction
+- `gestures.js` — the single gesture manager: pointer, touch, wheel and keyboard
+  interaction for the canvas, the transform handles and the nav camera, built on
+  the Pointer Events API (no gesture library)
 - `ui.js`, `actions.js` — floating toolbar/inspector and the commands they call
 - `force.js` — the on-surface force-directed layout: geodesic repulsion, link
   springs and centring, relaxed to equilibrium with the toolbar toggle
