@@ -277,3 +277,4 @@ export const toggleForcePersistent = () => {
 // runs, so the simulation does not fight the pointer.
 export const pinBoxes = list => list.forEach(box => pinned.add(box))
 export const unpinBoxes = () => pinned.clear()
+export const isPinned = box => pinned.has(box)

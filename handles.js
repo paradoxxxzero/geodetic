@@ -1,7 +1,7 @@
 // On-canvas transform handles for the single selected box in edit mode:
 // corner/edge resize (free 2-axis), a rotate handle and a link handle.
 // Handles are DOM overlays positioned by projecting the box's geodesic
-// corners each frame; dragging them resizes, rotates or links the box.
+// corners on every render; dragging them resizes, rotates or links the box.
 import { Mesh } from './gl/mesh'
 import { gl } from './gl/renderer'
 import { createRibbon, fillRibbon } from './ribbon'
@@ -412,7 +412,14 @@ const positionHandles = box => {
   place(handles.link, lx, ly)
 }
 
-const tick = () => {
+// Reposition the handles for the current selection. render() calls this right
+// after drawing, so the handles always sit on the frame that was just drawn.
+// A separate rAF loop would run before the force layout's own loop and lag a
+// frame behind, leaving the handles visibly off the node while it moves.
+export const positionSelectedHandles = () => {
+  if (!container) {
+    return
+  }
   const selected = boxes.filter(b => b.selected)
   if (getMode() === 'edit' && selected.length === 1) {
     // positionHandles also decides visibility: it hides the handles when the
@@ -421,7 +428,6 @@ const tick = () => {
   } else {
     container.style.display = 'none'
   }
-  requestAnimationFrame(tick)
 }
 
 export const initHandles = () => {
@@ -442,5 +448,4 @@ export const initHandles = () => {
     container.append(el)
     handles[type] = el
   })
-  requestAnimationFrame(tick)
 }

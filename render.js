@@ -27,6 +27,9 @@ import { xy, chartOf, curvatureSpin } from './math'
 import { outlinePoints } from './shapes'
 import { disposeObject } from './dispose'
 import { canvasColors, canvasTheme, canvasStyle } from './theme'
+// Circular (handles.js imports render.js); positionSelectedHandles is only
+// reached at call time, once both modules are fully evaluated.
+import { positionSelectedHandles } from './handles'
 
 export { scene }
 
@@ -210,6 +213,9 @@ export const onSelectionChange = listener => {
 export const render = () => {
   update()
   drawScene(camera)
+  // Handles ride the frame that was just drawn, so they never lag a moving
+  // node (force layout, overlap resolution) by a frame.
+  positionSelectedHandles()
   selectionListener?.()
 }
 

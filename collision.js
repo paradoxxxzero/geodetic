@@ -12,14 +12,18 @@
 // across the equator and chartOf() maps opposite hemispheres onto the same
 // chart positions while they are far apart on the surface.
 //
-// Two behaviours share the predicate: resolveOverlaps() spreads overlaps with
-// a relaxation pass after a drop / resize / add, and the force layout adds a
-// size-aware collision push (see force.js) so its equilibrium never overlaps.
+// Two behaviours share the predicate: resolveOverlaps() slides overlaps apart
+// with an animated relaxation pass after a drop / resize / add, and the force
+// layout adds a size-aware collision push (see force.js) so its equilibrium
+// never overlaps.
 import { boxes } from './objects'
 import { chartOf, surfacePoint, curvatureMove } from './math'
 import { pointInPolygon } from './shapes'
 import { updateBox } from './box'
 import { render } from './render'
+// Circular (force.js imports the predicates above); isPinned/isForceRunning
+// are only reached at call time, once both modules are fully evaluated.
+import { isPinned, isForceRunning } from './force'
 
 // Chart-space outline of a box.
 export const chartPoly = box => box.points.map(point => chartOf(point))
@@ -94,59 +98,94 @@ export const boxesOverlap = (pa, pb, ba, bb) => {
   return polygonsOverlap(pa, pb)
 }
 
-// Relaxation pass: push every overlapping pair apart along the ambient centre
-// line, projected back onto the surface and carried rigidly, until nothing
-// overlaps. The caller owns the undo step (record() before calling).
-const STEP = 0.06
-const MAX_PASSES = 80
+// One relaxation pass: push every overlapping pair apart along the ambient
+// centre line, projected back onto the surface and carried rigidly. Returns
+// whether any box moved. Pinned boxes (being dragged or handle-resized) hold
+// still and their partner slides the full step, so the pass never fights the
+// pointer. The caller owns the undo step (record() before calling).
+const STEP = 0.03
+// Safety net: a deep pile converges in a handful of passes; stop after this
+// many frames even if something still overlaps.
+const MAX_FRAMES = 120
 
-export const resolveOverlaps = () => {
-  let polys = boxes.map(chartPoly)
-  let boundsList = boxes.map(bounds)
-  let moved = false
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
-    let dirty = false
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        if (!boxesOverlap(polys[i], polys[j], boundsList[i], boundsList[j])) {
-          continue
+const resolvePass = () => {
+  const polys = boxes.map(chartPoly)
+  const boundsList = boxes.map(bounds)
+  let dirty = false
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      if (!boxesOverlap(polys[i], polys[j], boundsList[i], boundsList[j])) {
+        continue
+      }
+      // Each box slides a step away from the other; surfacePoint projects the
+      // pushed centre back onto the quadric and curvatureMove carries the
+      // outline rigidly with it.
+      const away = (box, other) => {
+        if (isPinned(box)) {
+          return false
         }
+        const dx = box.center[0] - other.center[0]
+        const dy = box.center[1] - other.center[1]
+        const dz = box.center[2] - other.center[2]
+        const len = Math.hypot(dx, dy, dz)
+        const ux = len < 1e-9 ? 1 : dx / len
+        const uy = len < 1e-9 ? 0 : dy / len
+        const uz = len < 1e-9 ? 0 : dz / len
+        const from = box.center
+        const to = surfacePoint([
+          box.center[0] + ux * STEP,
+          box.center[1] + uy * STEP,
+          box.center[2] + uz * STEP,
+        ])
+        box.points = box.points.map(point =>
+          curvatureMove([...point], from, to)
+        )
+        box.center = to
+        updateBox(box)
+        return true
+      }
+      // Both boxes slide (no short-circuit: each `away` must run).
+      const mi = away(boxes[i], boxes[j])
+      const mj = away(boxes[j], boxes[i])
+      if (mi || mj) {
         dirty = true
-        moved = true
-        // Each box slides half a step away from the other; surfacePoint
-        // projects the pushed centre back onto the quadric and curvatureMove
-        // carries the outline rigidly with it.
-        const away = (box, other) => {
-          const dx = box.center[0] - other.center[0]
-          const dy = box.center[1] - other.center[1]
-          const dz = box.center[2] - other.center[2]
-          const len = Math.hypot(dx, dy, dz)
-          const ux = len < 1e-9 ? 1 : dx / len
-          const uy = len < 1e-9 ? 0 : dy / len
-          const uz = len < 1e-9 ? 0 : dz / len
-          const from = box.center
-          const to = surfacePoint([
-            box.center[0] + ux * STEP,
-            box.center[1] + uy * STEP,
-            box.center[2] + uz * STEP,
-          ])
-          box.points = box.points.map(point =>
-            curvatureMove([...point], from, to)
-          )
-          box.center = to
-          updateBox(box)
-        }
-        away(boxes[i], boxes[j])
-        away(boxes[j], boxes[i])
       }
     }
-    if (!dirty) {
-      break
-    }
-    polys = boxes.map(chartPoly)
-    boundsList = boxes.map(bounds)
   }
-  if (moved) {
+  return dirty
+}
+
+let resolving = false
+let resolveElapsed = 0
+
+const resolveLoop = () => {
+  const dirty = resolvePass()
+  resolveElapsed++
+  if (dirty) {
     render()
   }
+  if (!dirty || resolveElapsed > MAX_FRAMES) {
+    resolving = false
+    return
+  }
+  requestAnimationFrame(resolveLoop)
+}
+
+// Spread any overlaps, animated: the first pass runs synchronously (so the
+// caller's render never shows a frame of unresolved overlap) and the rest
+// slide apart over the following frames, like the force layout. A run already
+// in flight picks up new overlaps on its next pass; while the force layout
+// runs its own collision push already animates the separation, so this stays
+// out of the way.
+export const resolveOverlaps = () => {
+  if (resolving || isForceRunning()) {
+    return
+  }
+  if (!resolvePass()) {
+    return
+  }
+  render()
+  resolving = true
+  resolveElapsed = 0
+  requestAnimationFrame(resolveLoop)
 }
