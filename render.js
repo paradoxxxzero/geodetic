@@ -89,15 +89,15 @@ export const applyCanvasColors = () => {
 
 // Map the active canvas style onto a post-process signature. Synthwave gets a
 // neon bloom (stronger on the dark variation, where the neon reads), Futuristic
-// a faint holo scanline, Blueprint a soft framed vignette; the rest draw plain.
+// a holo scanline, Blueprint a framed vignette; the rest draw plain.
 const applyPostEffect = () => {
   const dark = canvasTheme === 'dark'
   if (canvasStyle === 'synth') {
-    setPostEffect({ bloom: dark ? 0.55 : 0.2 })
+    setPostEffect({ bloom: dark ? 0.9 : 0.45 })
   } else if (canvasStyle === 'future') {
-    setPostEffect({ scanline: dark ? 0.1 : 0.06 })
+    setPostEffect({ scanline: dark ? 0.22 : 0.14 })
   } else if (canvasStyle === 'blueprint') {
-    setPostEffect({ vignette: 0.22 })
+    setPostEffect({ vignette: 0.45 })
   } else {
     setPostEffect(null)
   }
