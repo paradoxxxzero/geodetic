@@ -31,7 +31,6 @@ import {
   unlinkSelected,
   centerDiagram,
   cycleCurvature,
-  changeCurvature,
   setCurvatureValue,
   cycleSurfaceGrid,
   surfaceGridLabel,
@@ -225,6 +224,20 @@ export const initUi = () => {
     'Duplicate selected (Ctrl+D)',
     duplicateSelected
   )
+  // Diagram editing actions. Tagged quick: on touch devices the toolbar copy
+  // hides and the bottom bar carries them behind its Edit toggle instead.
+  const addBtn = button('Add', 'Add a box at the centre', addBoxCentered)
+  const delBtn = button(
+    'Del',
+    'Delete selected boxes and links',
+    deleteSelected
+  )
+  const linkBtn = button('Link', 'Link all selected boxes', linkSelected)
+  const unlinkBtn = button('Unlink', 'Unlink selected boxes', unlinkSelected)
+  const editingButtons = [addBtn, delBtn, linkBtn, unlinkBtn, dupButton]
+  editingButtons.forEach(node => {
+    node.dataset.quick = 'editing'
+  })
 
   // Slider controls. On wide screens they sit inline in the toolbar; on narrow
   // screens the toolbar scrolls horizontally and an inline slider fights that
@@ -430,26 +443,29 @@ export const initUi = () => {
     fileInput.value = ''
   })
 
+  // Thematic groups, left to right: diagram editing, navigation, visual
+  // tweaks, import/export, then the help button.
   toolbar.append(
-    button('Add', 'Add a box at the centre', addBoxCentered),
-    button('Del', 'Delete selected boxes and links', deleteSelected),
-    button('Link', 'Link all selected boxes', linkSelected),
-    button('Unlink', 'Unlink selected boxes', unlinkSelected),
+    // Diagram editing: build the graph, history, layout and curvature.
+    addBtn,
+    delBtn,
+    linkBtn,
+    unlinkBtn,
     dupButton,
-    separator(),
     undoButton,
     redoButton,
-    separator(),
-    ...modeButtons,
-    recenterButton,
     forceButton,
-    separator(),
     curvatureButton,
     curvControl.labelEl,
     curvControl.control,
     curvControl.valueEl,
     curvControl.trigger,
     separator(),
+    // Navigation: interaction modes and recentering.
+    ...modeButtons,
+    recenterButton,
+    separator(),
+    // Visual tweaks: surface/grid, stroke and effect sliders, palettes.
     surfaceGridButton,
     spacingControl.labelEl,
     spacingControl.control,
@@ -463,7 +479,11 @@ export const initUi = () => {
     strengthControl.control,
     strengthControl.valueEl,
     strengthControl.trigger,
+    uiButton,
+    styleSelect,
+    canvasButton,
     separator(),
+    // Import / export.
     button('New', 'Restore the sample diagram', () => {
       newDiagram()
       toast('New diagram')
@@ -484,9 +504,6 @@ export const initUi = () => {
       toast('PNG exported')
     }),
     separator(),
-    uiButton,
-    styleSelect,
-    canvasButton,
     button('?', 'Show keyboard and touch shortcuts', () => {
       help.hidden = !help.hidden
     })
@@ -677,7 +694,7 @@ export const initUi = () => {
     slider to pin it, click its value to follow the curvature</p>
     <p><b>Ctrl+Z / Ctrl+Shift+Z</b> undo / redo</p>
     <p>Touch: the bottom bar holds the quick controls (curvature, grid,
-    surface, mode).</p>`
+    surface, mode); <b>Edit</b> reveals the diagram editing actions.</p>`
 
   const refresh = () => {
     const chosenBoxes = boxes.filter(box => box.selected)
@@ -777,20 +794,22 @@ export const initUi = () => {
   // copies hide (style.css), so the two bars split the buttons instead of
   // duplicating them.
   const touchBar = el('div', 'touch-bar')
-  const touchButton = (label, title, onClick) => {
+  const touchRow = el('div', 'touch-row')
+  touchBar.append(touchRow)
+  const touchButton = (label, title, onClick, parent = touchRow) => {
     const b = el('button', 'tool-btn', label)
     b.type = 'button'
     b.title = title
     b.addEventListener('click', onClick)
-    touchBar.append(b)
+    parent.append(b)
     return b
   }
-  touchButton('−', 'Curvature down', () =>
-    changeCurvature(-0.15 * (1 + Math.abs(curvature)))
-  )
-  touchButton('+', 'Curvature up', () =>
-    changeCurvature(0.15 * (1 + Math.abs(curvature)))
-  )
+  // Pinch already adjusts curvature, so instead of −/+ buttons an Edit toggle
+  // reveals the diagram editing actions on a second row.
+  const editToggle = touchButton('Edit', 'Show diagram editing actions', () => {
+    const open = touchBar.classList.toggle('editing-open')
+    editToggle.classList.toggle('active', open)
+  })
   touchButton('H/E/S', 'Cycle curvature', cycleCurvature)
   const touchSurfaceGridButton = touchButton(
     surfaceGridLabel(),
@@ -809,6 +828,24 @@ export const initUi = () => {
     refresh()
     toast(`Mode: ${next}`)
   })
+  // Editing actions row: hidden until the Edit toggle opens it (style.css).
+  const editingRow = el('div', 'touch-row touch-editing')
+  touchBar.append(editingRow)
+  touchButton('Add', 'Add a box at the centre', addBoxCentered, editingRow)
+  touchButton(
+    'Del',
+    'Delete selected boxes and links',
+    deleteSelected,
+    editingRow
+  )
+  touchButton('Link', 'Link all selected boxes', linkSelected, editingRow)
+  touchButton('Unlink', 'Unlink selected boxes', unlinkSelected, editingRow)
+  touchButton(
+    'Dup',
+    'Duplicate selected (Ctrl+D)',
+    duplicateSelected,
+    editingRow
+  )
 
   document.body.append(
     toolbar,

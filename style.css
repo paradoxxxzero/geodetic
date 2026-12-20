@@ -248,15 +248,31 @@ select.tool-select option {
 }
 
 /* Bottom bar with the quick controls; touch devices only (see the coarse
-   pointer block below). */
+   pointer block below). A column of rows: the quick controls, plus the
+   editing actions row the Edit toggle reveals. */
 .touch-bar {
   position: fixed;
   bottom: 12px;
   left: 50%;
   z-index: 6;
   display: none;
+  flex-direction: column;
+  align-items: center;
   gap: 6px;
   transform: translateX(-50%);
+}
+
+.touch-row {
+  display: flex;
+  gap: 6px;
+}
+
+.touch-editing {
+  display: none;
+}
+
+.touch-bar.editing-open .touch-editing {
+  display: flex;
 }
 
 @media (pointer: coarse) {
@@ -632,7 +648,5 @@ select.tool-select option {
     left: 8px;
     max-width: none;
     transform: none;
-    flex-wrap: wrap;
-    justify-content: center;
   }
 }
