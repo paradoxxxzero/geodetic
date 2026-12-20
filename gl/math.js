@@ -21,6 +21,36 @@ export const v3normalize = a => {
   const len = v3length(a)
   return len > 1e-12 ? v3scale(a, 1 / len) : [0, 0, 0]
 }
+// Unit quaternions [x, y, z, w] for the orbit trackball (see OrbitControls in
+// camera.js): a rotation without an Euler parameterisation, so no pole
+// singularity. qMul(a, b) applies b first, then a.
+export const qMul = (a, b) => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+]
+export const qAxisAngle = (axis, angle) => {
+  const s = Math.sin(angle / 2)
+  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)]
+}
+// Rotate vector v by unit quaternion q: v + w·t + q×t with t = 2·q×v.
+export const qRotate = (q, v) => {
+  const [x, y, z, w] = q
+  const tx = 2 * (y * v[2] - z * v[1])
+  const ty = 2 * (z * v[0] - x * v[2])
+  const tz = 2 * (x * v[1] - y * v[0])
+  return [
+    v[0] + w * tx + y * tz - z * ty,
+    v[1] + w * ty + z * tx - x * tz,
+    v[2] + w * tz + x * ty - y * tx,
+  ]
+}
+export const qNormalize = q => {
+  const len = Math.hypot(q[0], q[1], q[2], q[3]) || 1
+  return [q[0] / len, q[1] / len, q[2] / len, q[3] / len]
+}
+
 // Right-handed perspective projection (same convention as OpenGL/Three.js).
 // `zoom` scales the frustum like Three.js PerspectiveCamera.zoom.
 export const m4perspective = (fovY, aspect, near, far, zoom = 1) => {

@@ -9,6 +9,10 @@ import {
   v3sub,
   v3scale,
   v3length,
+  qMul,
+  qAxisAngle,
+  qRotate,
+  qNormalize,
   m4lookAt,
   m4perspective,
   m4multiply,
@@ -20,30 +24,13 @@ import {
 const DEG2RAD = Math.PI / 180
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
-// Rodrigues rotation of `v` about a unit `axis` by `a`. Used by the trackball
-// orbit so rotation is expressed as vector rotations instead of Euler angles,
-// which removes the pole singularity (gimbal lock) of a theta/phi scheme.
-const rotAxis = (v, axis, a) => {
-  const c = Math.cos(a)
-  const s = Math.sin(a)
-  const [x, y, z] = axis
-  const d = v[0] * x + v[1] * y + v[2] * z
-  const cx = v[1] * z - v[2] * y
-  const cy = v[2] * x - v[0] * z
-  const cz = v[0] * y - v[1] * x
-  return [
-    v[0] * c + cx * s + x * d * (1 - c),
-    v[1] * c + cy * s + y * d * (1 - c),
-    v[2] * c + cz * s + z * d * (1 - c),
-  ]
-}
-
-// Yaw about the world up axis (0,1,0).
-const rotY = (v, a) => {
-  const c = Math.cos(a)
-  const s = Math.sin(a)
-  return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]
-}
+// Rest pose of the camera rig in world axes: the offset from target, the up
+// vector and the right vector (up x offset, the pitch axis). The trackball
+// quaternion maps these to the current orientation, so both drag axes stay
+// perpendicular to the view direction at every orientation.
+const REST_OFFSET = [0, 0, -1]
+const REST_UP = [0, 1, 0]
+const REST_RIGHT = [-1, 0, 0]
 
 export class Camera {
   constructor(fov, aspect, near, far) {
@@ -97,6 +84,11 @@ export class OrbitControls {
     this.maxDistance = 100
     this.target = v3(0, 0, 0)
     this.rotateSpeed = 1
+    // Trackball orientation: a unit quaternion mapping the rest pose (REST_*)
+    // onto world axes. Drag deltas compose as world-axis rotations of it, so
+    // there is no theta/phi parameterisation and no pole singularity (gimbal
+    // lock): yaw and pitch stay well defined even looking straight down.
+    this._orientation = [0, 0, 0, 1]
     this._sphericalDelta = { theta: 0, phi: 0 }
     this._scale = 1
     this._changeListeners = []
@@ -138,30 +130,41 @@ export class OrbitControls {
     this._scale *= scale
   }
 
-  // Apply pending input as vector rotations of the camera offset (a trackball),
-  // so external moves (resetCamera/fitView) are respected and there is no Euler
-  // pole singularity: yaw spins about the world up axis, pitch about the local
-  // right axis. The polar clamp only guards the exact pole, where the pitch axis
-  // degenerates.
+  // Drop the accumulated orientation. External repositioning of the rig
+  // (resetCamera) sets position/target directly; the next update() then
+  // rebuilds position and up from the rest pose instead of fighting it.
+  resetOrientation() {
+    this._orientation = [0, 0, 0, 1]
+    this._sphericalDelta.theta = 0
+    this._sphericalDelta.phi = 0
+  }
+
+  // Apply pending input as world-axis rotations of the orientation quaternion
+  // (a trackball): yaw about the camera up, pitch about its right. Both axes
+  // are rotations of the rest pose, hence perpendicular to the view direction
+  // at every orientation, so neither drag degenerates near the poles.
   update() {
-    let offset = v3sub(this.camera.position, this.target)
-    let radius = v3length(offset) || 1e-6
-    offset = rotY(offset, this._sphericalDelta.theta)
-    // Local right axis = up x offset (up is world +y).
-    const ax = offset[2]
-    const az = -offset[0]
-    const alen = Math.hypot(ax, az)
-    if (alen > 1e-6) {
-      offset = rotAxis(
-        offset,
-        [ax / alen, 0, az / alen],
-        this._sphericalDelta.phi
-      )
+    let q = this._orientation
+    const up = qRotate(q, REST_UP)
+    const right = qRotate(q, REST_RIGHT)
+    if (this._sphericalDelta.theta) {
+      q = qMul(qAxisAngle(up, this._sphericalDelta.theta), q)
     }
-    radius = clamp(radius * this._scale, this.minDistance, this.maxDistance)
-    const len = v3length(offset) || 1
-    offset = v3scale(offset, radius / len)
-    this.camera.position = v3add(this.target, offset)
+    if (this._sphericalDelta.phi) {
+      q = qMul(qAxisAngle(right, this._sphericalDelta.phi), q)
+    }
+    this._orientation = qNormalize(q)
+    const radius = clamp(
+      (v3length(v3sub(this.camera.position, this.target)) || 1e-6) *
+        this._scale,
+      this.minDistance,
+      this.maxDistance
+    )
+    this.camera.position = v3add(
+      this.target,
+      v3scale(qRotate(this._orientation, REST_OFFSET), radius)
+    )
+    this.camera.up = qRotate(this._orientation, REST_UP)
     this.camera.target = this.target
     this.camera.updateMatrices()
     this._sphericalDelta.theta = 0

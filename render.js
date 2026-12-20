@@ -330,8 +330,10 @@ export const resetCamera = () => {
   // front of the viewer and boxes face this way (getPoints pre-mirrors them
   // for the inside view); the depth-sorted paint order keeps the far side
   // behind, so no back node ever paints over a near one.
+  // The rig is repositioned from scratch, so drop the trackball orientation
+  // first: controls.update() then rebuilds position and up from the rest pose.
+  controls.resetOrientation()
   camera.position = [0, 0, -0.99]
-  camera.up = [0, 1, 0]
   camera.zoom = Math.min(1, camera.aspect)
   camera.target = [0, 0, 0]
   controls.target = [0, 0, 0]
