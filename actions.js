@@ -9,6 +9,7 @@ import {
   applyCurvatureScale,
 } from './box'
 import { addLink, removeLink, ensureLinkLabel } from './link'
+import { resolveOverlaps } from './collision'
 import {
   curvature,
   setCurvature,
@@ -89,6 +90,7 @@ export const addBoxAt = async point => {
     center: surfacePoint(point),
     fontSize: 256,
   })
+  resolveOverlaps()
   render()
 }
 
@@ -103,6 +105,7 @@ export const addBoxCentered = async () => {
     center: [0, 0, 1],
     fontSize: 256,
   })
+  resolveOverlaps()
   render()
 }
 
@@ -708,6 +711,7 @@ export const duplicateSelected = () => {
       color: link.color,
     })
   })
+  resolveOverlaps()
   render()
 }
 
@@ -742,6 +746,7 @@ export const pasteClipboard = () => {
   copies.forEach(box => {
     box.selected = true
   })
+  resolveOverlaps()
   render()
 }
 

@@ -11,6 +11,7 @@ import { camera, getMode, raycaster, render, scene } from './render'
 import { connectBoxes, surfaceAtRay } from './actions'
 import { record } from './history'
 import { updateBox, applyCurvatureScale } from './box'
+import { resolveOverlaps } from './collision'
 import { outlinePoints } from './shapes'
 import { curvatureSpin } from './math'
 import { selectionColor } from './theme'
@@ -319,6 +320,8 @@ export const endHandleDrag = event => {
       render()
     }
   }
+  // A resize may have grown the box into a neighbour: spread them.
+  resolveOverlaps()
   drag = null
 }
 

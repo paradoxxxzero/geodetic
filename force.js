@@ -4,19 +4,24 @@
 // along geodesics (tangent vectors at each box centre), and every step carries
 // a box rigidly with curvatureMove so it stays on the surface and undeformed.
 // Pairwise repulsion spreads the boxes, link springs pull linked boxes towards
-// a rest length derived from their sizes, and a weak pull towards the origin
-// keeps the diagram in view on the unbounded hyperbolic sheet. The toolbar
-// toggle animates until the motion settles, then stops; pressing it again
-// re-runs from the current layout.
+// a rest length derived from their sizes, a weak pull towards the origin keeps
+// the diagram in view on the unbounded hyperbolic sheet, and a size-aware
+// collision push (see collision.js) keeps overlapping boxes apart so the
+// equilibrium never overlaps. The toolbar toggle animates until the motion
+// settles, then stops; pressing it again re-runs from the current layout.
 import { boxes, links } from './objects'
 import { render } from './render'
 import { record } from './history'
 import { updateBox } from './box'
 import { curvature, curvatureMove, dot } from './math'
+import { chartPoly, bounds, boxesOverlap } from './collision'
 
 const REPULSION = 0.02
 const SPRING = 0.02
 const CENTER_PULL = 0.02
+// Hard push applied while two boxes overlap: strong enough to win against the
+// link springs, so the layout settles without overlaps.
+const COLLISION = 0.2
 const MAX_STEP = 0.04
 const SETTLE = 1e-3
 const SUBSTEPS = 2
@@ -148,6 +153,20 @@ const stepSim = () => {
     const d = distance(us[i], origin)
     add(forces[i], mul(tangentTo(us[i], origin), CENTER_PULL * d))
   })
+
+  // Size-aware collision: while two boxes overlap, push them apart hard so the
+  // equilibrium never overlaps (the repulsion above is size-blind).
+  const polys = boxes.map(chartPoly)
+  const boundsList = boxes.map(bounds)
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      if (!boxesOverlap(polys[i], polys[j], boundsList[i], boundsList[j])) {
+        continue
+      }
+      add(forces[i], mul(tangentTo(us[i], us[j]), -COLLISION))
+      add(forces[j], mul(tangentTo(us[j], us[i]), -COLLISION))
+    }
+  }
 
   let maxSpeed = 0
   boxes.forEach((box, i) => {

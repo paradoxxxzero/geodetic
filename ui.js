@@ -683,6 +683,8 @@ export const initUi = () => {
     <p><b>Double-click</b> add or edit a box</p>
     <p><b>Align / arrange</b> in the inspector works on screen; overlapping
     boxes are spread apart</p>
+    <p><b>Collision</b> boxes refuse to overlap: drops, resizes and adds
+    spread them apart, and the force layout keeps them apart</p>
     <p><b>Arrows</b> nudge &nbsp; <b>[ / ]</b> resize</p>
     <p><b>A</b> all &nbsp; <b>Esc</b> none &nbsp; <b>Del</b> remove</p>
     <p><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+C/V</b> copy / paste</p>

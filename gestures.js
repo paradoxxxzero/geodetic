@@ -33,6 +33,7 @@ import {
   surfaceAtScreen,
 } from './actions'
 import { updateBox } from './box'
+import { resolveOverlaps } from './collision'
 import { boxes, links } from './objects'
 import { curvature, curvatureRotate, curvatureMove } from './math'
 import {
@@ -297,6 +298,8 @@ export const initGestures = () => {
       canvas.style.cursor = ''
     } else if (kind === 'box') {
       unpinBoxes()
+      // The drop may have left boxes on top of each other: spread them.
+      resolveOverlaps()
     } else if (kind === 'marquee') {
       finishMarquee(event.clientX, event.clientY)
     } else if (kind === 'link') {
