@@ -161,25 +161,65 @@ export const initUi = () => {
     }
   )
   // Short press runs the one-shot layout pass; a long press (hold) enables it
-  // persistently until pressed again. The press duration is read off the click
-  // so a hold is told apart from a tap without a timer.
+  // persistently until pressed again. The hold is detected with a timer rather
+  // than by measuring the click: on touch a long-press never produces a click
+  // (the browser treats it as a gesture and fires its native haptic/callout),
+  // so a click-duration check never ran on mobile.
   const forceButton = el('button', 'tool-btn', 'Force')
   forceButton.type = 'button'
+  // Take the touch gesture over completely. The toolbar is touch-action:pan-x
+  // on narrow screens, so a press here is still eligible for the browser's
+  // native long-press takeover: it fires the haptic and a pointercancel that
+  // would wipe the hold timer below before it ever reaches the threshold.
+  // touch-action:none keeps the pointer alive so the timer can fire.
+  forceButton.style.touchAction = 'none'
   forceButton.title =
     'Force-directed layout (o): animate to equilibrium; hold to keep it running until pressed again'
-  let forceDownAt = 0
+  const FORCE_HOLD_MS = 500
+  let forceHoldTimer = 0
+  let forceLongPress = false
+  const clearForceHold = () => {
+    if (forceHoldTimer) {
+      clearTimeout(forceHoldTimer)
+      forceHoldTimer = 0
+    }
+  }
   forceButton.addEventListener('pointerdown', () => {
-    forceDownAt = Date.now()
-  })
-  // A hold must not pop the touch context menu over the button.
-  forceButton.addEventListener('contextmenu', event => event.preventDefault())
-  forceButton.addEventListener('click', () => {
-    if (Date.now() - forceDownAt >= 500) {
+    forceLongPress = false
+    clearForceHold()
+    forceHoldTimer = setTimeout(() => {
+      forceLongPress = true
       toggleForcePersistent()
-    } else {
+    }, FORCE_HOLD_MS)
+  })
+  forceButton.addEventListener('pointerup', () => {
+    clearForceHold()
+    if (!forceLongPress) {
+      toggleForce()
+    }
+    forceLongPress = false
+  })
+  const cancelForceHold = () => {
+    clearForceHold()
+    forceLongPress = false
+  }
+  forceButton.addEventListener('pointercancel', cancelForceHold)
+  // A mouse/pen leaving the button cancels the press. On touch the finger is
+  // implicitly captured and imprecise, so a stray pointerleave as it drifts
+  // must not wipe a hold that is legitimately running.
+  forceButton.addEventListener('pointerleave', event => {
+    if (event.pointerType !== 'touch') {
+      cancelForceHold()
+    }
+  })
+  // Keyboard activation (Enter/Space) reports a click with detail 0.
+  forceButton.addEventListener('click', event => {
+    if (event.detail === 0) {
       toggleForce()
     }
   })
+  // A hold must not pop the touch context menu over the button.
+  forceButton.addEventListener('contextmenu', event => event.preventDefault())
   const dupButton = button(
     'Dup',
     'Duplicate selected (Ctrl+D)',
