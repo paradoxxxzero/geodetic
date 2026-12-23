@@ -18,9 +18,15 @@ import { chartPoly, bounds, boxesOverlap } from './collision'
 const REPULSION = 0.02
 const SPRING = 0.02
 const CENTER_PULL = 0.02
-// Hard push applied while two boxes overlap: strong enough to win against the
-// link springs, so the layout settles without overlaps.
-const COLLISION = 0.2
+// Collision is a spring-like penalty: while two boxes overlap, the push scales
+// with how deeply their bounding spheres interpenetrate, so a slight overlap
+// eases apart smoothly and a deep one shoves hard (up to the cap). A constant
+// push instead kept overlapping boxes at the step cap until they overshot the
+// contact distance and scattered into fresh overlaps — big boxes vibrated
+// against each other and the layout never settled. K = 2 with ALPHA = 0.5
+// resolves a slight overlap (depth p) in about one step (step ≈ p).
+const COLLISION_K = 2
+const COLLISION_MAX = 0.3
 const MAX_STEP = 0.04
 const SETTLE = 1e-3
 const SUBSTEPS = 2
@@ -45,8 +51,8 @@ let frame = 0
 let parked = false
 let elapsed = 0
 // Strength multiplier for the driving forces (repulsion, link springs and
-// centering); 1 is the tuned default. The collision push is a hard constraint
-// and stays unscaled, so overlaps still resolve at any strength.
+// centering); 1 is the tuned default. The collision push stays unscaled, so
+// overlaps still resolve at any strength.
 let forceStrength = 1
 const pinned = new Set()
 
@@ -165,8 +171,10 @@ const stepSim = () => {
     )
   })
 
-  // Size-aware collision: while two boxes overlap, push them apart hard so the
-  // equilibrium never overlaps (the repulsion above is size-blind).
+  // Size-aware collision: while two boxes overlap, push them apart along the
+  // geodesic tangent so the equilibrium never overlaps (the repulsion above is
+  // size-blind). The push scales with the bounding-sphere interpenetration,
+  // capped at COLLISION_MAX, so overlaps ease apart smoothly.
   const polys = boxes.map(chartPoly)
   const boundsList = boxes.map(bounds)
   for (let i = 0; i < boxes.length; i++) {
@@ -174,8 +182,22 @@ const stepSim = () => {
       if (!boxesOverlap(polys[i], polys[j], boundsList[i], boundsList[j])) {
         continue
       }
-      add(forces[i], mul(tangentTo(us[i], us[j]), -COLLISION))
-      add(forces[j], mul(tangentTo(us[j], us[i]), -COLLISION))
+      const ba = boundsList[i]
+      const bb = boundsList[j]
+      const centreDist = Math.hypot(
+        bb.c[0] - ba.c[0],
+        bb.c[1] - ba.c[1],
+        bb.c[2] - ba.c[2]
+      )
+      const push = Math.min(
+        COLLISION_MAX,
+        COLLISION_K * Math.max(0, ba.r + bb.r - centreDist)
+      )
+      if (push <= 0) {
+        continue
+      }
+      add(forces[i], mul(tangentTo(us[i], us[j]), -push))
+      add(forces[j], mul(tangentTo(us[j], us[i]), -push))
     }
   }
 

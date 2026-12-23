@@ -20,6 +20,7 @@ import {
   chartOf,
   chartExtent,
   curvatureSpin,
+  scaleOutline,
 } from './math'
 import { canvas } from './gl/renderer'
 import { v3add, v3sub, v3scale, v3dot, v3normalize, v3length } from './gl/math'
@@ -705,14 +706,7 @@ export const previewScaleAllBoxes = factor => {
     }
     box.width *= scale
     box.height *= scale
-    const [cx, cy, cz] = box.center
-    box.points = box.points.map(([x, y, z]) =>
-      surfacePoint({
-        x: cx + scale * (x - cx),
-        y: cy + scale * (y - cy),
-        z: cz + scale * (z - cz),
-      })
-    )
+    box.points = scaleOutline(box.points, box.center, scale)
   })
   render()
 }

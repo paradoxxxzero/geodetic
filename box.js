@@ -10,6 +10,7 @@ import {
   surfacePoint,
   curvatureSizeScale,
   curvatureSpin,
+  scaleOutline,
 } from './math'
 import {
   boxShape,
@@ -456,14 +457,7 @@ export const rebuildBox = box => {
   // change must keep the new outline createBox() just derived.
   if (oldPoints && oldWidth && oldShape === box.shape) {
     const scale = box.width / oldWidth
-    const [cx, cy, cz] = box.center
-    box.points = oldPoints.map(([x, y, z]) =>
-      surfacePoint({
-        x: cx + scale * (x - cx),
-        y: cy + scale * (y - cy),
-        z: cz + scale * (z - cz),
-      })
-    )
+    box.points = scaleOutline(oldPoints, box.center, scale)
     updateBox(box)
   }
   scene.add(box.mesh)

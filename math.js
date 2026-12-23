@@ -406,6 +406,23 @@ export const normalize = (point, c = curvature) => {
 export const surfacePoint = point =>
   normalize(Array.isArray(point) ? point : [point.x, point.y, point.z])
 
+// Scale a box outline (surface points) about its centre by `factor`. Each point
+// is carried to the origin-centred frame, its chart coordinates are scaled, and
+// it is carried back, so the scaling acts on the chart-space offsets the outline
+// was built from (outlinePoints) and lands on the surface for any factor.
+// Scaling the ambient points about the centre instead pushes them towards the
+// light cone as the factor grows — the quadric value 1 + 2·f·(cosh d − 1)·(1 − f)
+// heads for zero — where normalize() divides by ~0 and flings them off, blowing
+// up the bounding radius that the force layout's collision push is keyed to.
+export const scaleOutline = (points, center, factor) => {
+  const origin = [0, 0, 1]
+  return points.map(point => {
+    const local = curvatureMove([...point], center, origin)
+    const [u, v] = chartOf(local)
+    return curvatureMove(xy([factor * u, factor * v]), origin, center)
+  })
+}
+
 // Exact ray-quadric intersection for k(x²+y²)+z²=1: substitute the ray
 // o + t·d into the quadric and solve the quadratic in t. The backdrop mesh
 // is only a coarse tessellation of the quadric, so raycasting it lands on
