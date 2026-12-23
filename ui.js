@@ -490,6 +490,9 @@ export const initUi = () => {
           scaleRecordPending = false
         }
         previewScaleAllBoxes(factor)
+        // Scaling also scales the global stroke width; keep the Width readout
+        // tracking it live (sync() skips the focused slider mid-drag).
+        widthControl.sync(getLineWidth())
         scaleDirty = true
       }
     },

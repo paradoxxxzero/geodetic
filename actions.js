@@ -40,7 +40,7 @@ import {
   setSurfaceShading,
   setGridSpacing,
 } from './surface'
-import { setLineWidth } from './lines'
+import { getLineWidth, setLineWidth } from './lines'
 import { askText } from './dialog'
 import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
@@ -685,6 +685,10 @@ export const previewScaleAllBoxes = factor => {
   if (!boxes.length) {
     return
   }
+  // Stroke width is one global world-space value shared by every box border
+  // and link, so scale it with the diagram too — borders stay proportional
+  // to the boxes they draw instead of reading thinner as the diagram grows.
+  setLineWidth(getLineWidth() * factor)
   boxes.forEach(box => {
     const oldFontSize = box.fontSize ?? 256
     const fontSize = Math.max(
