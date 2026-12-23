@@ -166,6 +166,18 @@ export const initTheme = () => {
   applyUiTheme()
 }
 
+// Drop the saved preference and re-init, so the theme returns to the
+// fresh-load default: UI and canvas follow the system colour scheme again and
+// the style goes back to Default. The caller applies the canvas colours.
+export const resetTheme = () => {
+  try {
+    localStorage.removeItem(SETTINGS_KEY)
+  } catch {
+    // Storage can be disabled; the UI still works for this session.
+  }
+  initTheme()
+}
+
 const setUiTheme = theme => {
   uiTheme = theme
   applyUiTheme()

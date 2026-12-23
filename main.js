@@ -7,6 +7,8 @@ import {
   set,
   applyCanvasTheme,
   onThemeChange,
+  setMode,
+  getMode,
 } from './render'
 import { resize } from './gl/renderer'
 import { rebuildLinkLabels } from './link'
@@ -60,4 +62,8 @@ size()
 initHandles()
 initUi()
 initGestures()
+// setMode owns the mode-dependent state (cursor, controls); nothing calls it
+// during startup, so re-apply the default mode once to make the canvas
+// consistent (grab cursor in nav) from the first frame.
+setMode(getMode())
 render()

@@ -30,6 +30,7 @@ import {
   linkSelected,
   unlinkSelected,
   centerDiagram,
+  resetSettings,
   cycleCurvature,
   setCurvatureValue,
   cycleSurfaceGrid,
@@ -227,6 +228,14 @@ export const initUi = () => {
     () => {
       centerDiagram()
       resetCamera()
+    }
+  )
+  const resetButton = button(
+    'Reset',
+    'Reset all settings to their defaults (the diagram is kept)',
+    () => {
+      resetSettings()
+      refresh()
     }
   )
   // Short press runs the one-shot layout pass; a long press (hold) enables it
@@ -612,9 +621,10 @@ export const initUi = () => {
     curvControl.group,
     scaleControl.group,
     separator(),
-    // Navigation: interaction modes and recentering.
+    // Navigation: interaction modes, recentering and settings reset.
     ...modeButtons,
     recenterButton,
+    resetButton,
     separator(),
     // Visual tweaks: surface/grid, stroke and effect sliders, palettes.
     surfaceGridButton,

@@ -307,11 +307,11 @@ export const reset = oldCurvature => {
   updateSurface()
 }
 
-// Interaction modes. Only 'nav' hands the pointer to OrbitControls; the other
-// two keep the custom canvas gestures but reinterpret the left drag:
-//   edit  — select / move boxes, marquee, link (the default)
+// Interaction modes. 'nav' (the default) hands the pointer to OrbitControls;
+// the other two keep the custom canvas gestures but reinterpret the left drag:
+//   edit  — select / move boxes, marquee, link
 //   view  — left drag rotates the whole diagram in its plane
-export let mode = 'edit'
+export let mode = 'nav'
 
 export const getMode = () => mode
 

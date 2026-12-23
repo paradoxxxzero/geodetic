@@ -10,7 +10,7 @@ import {
 } from './box'
 import { addLink, removeLink, ensureLinkLabel } from './link'
 import { resolveOverlaps } from './collision'
-import { wake } from './force'
+import { wake, setForceStrength } from './force'
 import {
   curvature,
   setCurvature,
@@ -32,6 +32,11 @@ import {
   toggleFog,
   camera,
   raycaster,
+  resetCamera,
+  setFog,
+  setPostStrength,
+  applyCanvasTheme,
+  setMode,
 } from './render'
 import {
   getGridEnabled,
@@ -40,8 +45,9 @@ import {
   setSurfaceShading,
   setGridSpacing,
 } from './surface'
-import { getLineWidth, setLineWidth } from './lines'
+import { getLineWidth, setLineWidth, LINE_WIDTH_DEFAULT } from './lines'
 import { askText } from './dialog'
+import { resetTheme } from './theme'
 import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
 import { fromDot } from './dot'
@@ -823,6 +829,30 @@ export const newDiagram = () => {
   set()
   render()
   window.dispatchEvent(new Event('geodetic:diagram-replaced'))
+}
+
+// Reset every setting to its default — camera, curvature, grid, surface, grid
+// spacing, stroke width, fog, effect and force strength, interaction mode and
+// the UI/canvas theme — while leaving the diagram alone: box positions, sizes
+// and content stay exactly as the user placed them. Curvature re-embeds the
+// boxes at the same chart coordinates (reset()) and the theme re-skins them in
+// place (rebuildThemedBoxes()), so neither moves or reshapes the layout beyond
+// what an ordinary curvature/theme change does.
+export const resetSettings = () => {
+  record()
+  resetCamera()
+  setCurvatureValue(-1, false)
+  setGridEnabled(true)
+  setSurfaceShading(true)
+  setGridSpacing(1, true)
+  setLineWidth(LINE_WIDTH_DEFAULT)
+  setFog(true)
+  setPostStrength(1)
+  setForceStrength(1)
+  setMode('nav')
+  resetTheme()
+  applyCanvasTheme()
+  render()
 }
 
 export const saveDiagram = () => {
