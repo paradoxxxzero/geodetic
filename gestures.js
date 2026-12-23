@@ -710,10 +710,10 @@ export const initGestures = () => {
       return
     }
     if (key === '1') {
-      setMode('edit')
+      setMode('view')
       return
     } else if (key === '2') {
-      setMode('view')
+      setMode('edit')
       return
     } else if (key === '3') {
       setMode('nav')

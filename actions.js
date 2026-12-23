@@ -852,7 +852,7 @@ export const resetSettings = () => {
   setFog(true)
   setPostStrength(1)
   setForceStrength(1)
-  setMode('nav')
+  setMode('view')
   resetTheme()
   applyCanvasTheme()
   render()

@@ -207,11 +207,11 @@ export const initUi = () => {
   })
   const undoButton = button('Undo', 'Undo (history)', undoAction)
   const redoButton = button('Redo', 'Redo (history)', redoAction)
-  // Interaction modes: edit (select/manipulate), view (rotate the diagram),
-  // nav (camera orbit/zoom).
+  // Interaction modes: view (rotate the diagram, the default), edit
+  // (select/manipulate), nav (camera orbit/zoom).
   const modeDefs = [
-    ['edit', 'Edit', 'Edit mode (1): select and move boxes, marquee, link'],
-    ['view', 'View', 'View mode (2): drag rotates the diagram in its plane'],
+    ['view', 'View', 'View mode (1): drag rotates the diagram in its plane'],
+    ['edit', 'Edit', 'Edit mode (2): select and move boxes, marquee, link'],
     ['nav', 'Nav', 'Navigate mode (3 / c): orbit, pan and zoom the camera'],
   ]
   const modeButtons = modeDefs.map(([value, label, title]) => {
@@ -816,7 +816,7 @@ export const initUi = () => {
   help.hidden = true
   help.innerHTML = `
     <div class="panel-title">Shortcuts</div>
-    <p><b>Modes</b> <b>1</b> edit &nbsp; <b>2</b> view &nbsp; <b>3</b>/<b>c</b> nav</p>
+    <p><b>Modes</b> <b>1</b> view &nbsp; <b>2</b> edit &nbsp; <b>3</b>/<b>c</b> nav</p>
     <p>Dragging a <b>box</b> moves it in every mode; the <b>empty-space</b>
     drag follows the mode</p>
     <p><b>Edit</b> empty drag marquee-selects &nbsp; <b>View</b> empty drag
