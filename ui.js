@@ -424,6 +424,12 @@ export const initUi = () => {
     })
     popovers.push(popover)
 
+    // The toolbar wraps on narrow desktops; group a slider with its label,
+    // readout and mobile trigger so a wrap never splits them onto separate
+    // lines.
+    const group = el('div', 'tool-slider-group')
+    group.append(labelEl, control, valueEl, trigger)
+
     const sync = next => {
       const text = format(next)
       if (document.activeElement !== slider) slider.value = String(next)
@@ -433,7 +439,7 @@ export const initUi = () => {
       popValue.textContent = text
     }
 
-    return { control, labelEl, valueEl, trigger, popover, sync }
+    return { group, popover, sync }
   }
 
   const curvControl = sliderControl({
@@ -576,14 +582,8 @@ export const initUi = () => {
     redoButton,
     forceButton,
     curvatureButton,
-    curvControl.labelEl,
-    curvControl.control,
-    curvControl.valueEl,
-    curvControl.trigger,
-    scaleControl.labelEl,
-    scaleControl.control,
-    scaleControl.valueEl,
-    scaleControl.trigger,
+    curvControl.group,
+    scaleControl.group,
     separator(),
     // Navigation: interaction modes and recentering.
     ...modeButtons,
@@ -591,18 +591,9 @@ export const initUi = () => {
     separator(),
     // Visual tweaks: surface/grid, stroke and effect sliders, palettes.
     surfaceGridButton,
-    spacingControl.labelEl,
-    spacingControl.control,
-    spacingControl.valueEl,
-    spacingControl.trigger,
-    widthControl.labelEl,
-    widthControl.control,
-    widthControl.valueEl,
-    widthControl.trigger,
-    strengthControl.labelEl,
-    strengthControl.control,
-    strengthControl.valueEl,
-    strengthControl.trigger,
+    spacingControl.group,
+    widthControl.group,
+    strengthControl.group,
     uiButton,
     styleSelect,
     canvasButton,
@@ -977,6 +968,7 @@ export const initUi = () => {
     fileInput,
     touchBar,
     curvControl.popover,
+    scaleControl.popover,
     spacingControl.popover,
     widthControl.popover,
     strengthControl.popover

@@ -203,6 +203,14 @@ select.tool-select option {
   gap: 1px;
 }
 
+/* A slider, its label, readout and mobile trigger form one toolbar item, so a
+   toolbar wrap moves them as a unit instead of splitting them across lines. */
+.tool-slider-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .tool-ticks {
   position: relative;
   height: 10px;
@@ -637,14 +645,14 @@ select.tool-select option {
 
   /* Swap the inline sliders for their popover triggers: an inline slider in
      the horizontally scrolling toolbar fights the scroll for the drag. */
-  .toolbar > .tool-gauge,
-  .toolbar > .tool-value,
-  .toolbar > .tool-slider,
-  .toolbar > .tool-mini-label {
+  .tool-slider-group > .tool-gauge,
+  .tool-slider-group > .tool-value,
+  .tool-slider-group > .tool-slider,
+  .tool-slider-group > .tool-mini-label {
     display: none;
   }
 
-  .toolbar > .slider-trigger {
+  .tool-slider-group > .slider-trigger {
     display: inline-flex;
   }
 
