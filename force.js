@@ -44,6 +44,10 @@ let frame = 0
 // an idle frame loop down to ~1fps.
 let parked = false
 let elapsed = 0
+// Strength multiplier for the driving forces (repulsion, link springs and
+// centering); 1 is the tuned default. The collision push is a hard constraint
+// and stays unscaled, so overlaps still resolve at any strength.
+let forceStrength = 1
 const pinned = new Set()
 
 const scaleFor = c => (c === 0 ? 1 : Math.sqrt(Math.abs(c)))
@@ -127,7 +131,7 @@ const stepSim = () => {
     for (let j = i + 1; j < boxes.length; j++) {
       // The floor keeps overlapping boxes from producing an enormous force.
       const d = Math.max(0.2, distance(us[i], us[j]))
-      const f = REPULSION / (d * d)
+      const f = (REPULSION * forceStrength) / (d * d)
       // Each box is pushed away from its partner along the geodesic tangent AT
       // ITS OWN centre. Sharing one tangent vector would put a non-tangent
       // component into the other box's force and derail its step.
@@ -144,7 +148,7 @@ const stepSim = () => {
     }
     const d = Math.max(0.05, distance(us[i], us[j]))
     const rest = 0.5 * (link.boxes[0].width + link.boxes[1].width) + 0.5
-    const f = SPRING * (d - rest)
+    const f = SPRING * forceStrength * (d - rest)
     // Attraction (f > 0) pulls each end towards the other, repulsion (f < 0)
     // pushes them apart, each along the tangent at its own centre.
     add(forces[i], mul(tangentTo(us[i], us[j]), f))
@@ -155,7 +159,10 @@ const stepSim = () => {
   const origin = unit([0, 0, 1])
   boxes.forEach((box, i) => {
     const d = distance(us[i], origin)
-    add(forces[i], mul(tangentTo(us[i], origin), CENTER_PULL * d))
+    add(
+      forces[i],
+      mul(tangentTo(us[i], origin), CENTER_PULL * forceStrength * d)
+    )
   })
 
   // Size-aware collision: while two boxes overlap, push them apart hard so the
@@ -251,6 +258,14 @@ export const wake = () => {
 }
 
 export const isForceRunning = () => running
+
+export const getForceStrength = () => forceStrength
+// The clamp keeps the simulation sane for any caller; wake() lets a parked
+// persistent loop re-settle around the new force balance.
+export const setForceStrength = value => {
+  forceStrength = Math.max(0, Math.min(3, value))
+  wake()
+}
 
 const start = asPersistent => {
   if (!boxes.length) {

@@ -64,7 +64,13 @@ import { getLineWidth } from './lines'
 import { ARROW_STYLES, arrowStyle } from './arrow'
 import { BOX_SHAPES, boxShape } from './shapes'
 import { FONTS } from './fonts'
-import { toggleForce, toggleForcePersistent, isForceRunning } from './force'
+import {
+  toggleForce,
+  toggleForcePersistent,
+  isForceRunning,
+  getForceStrength,
+  setForceStrength,
+} from './force'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -540,6 +546,23 @@ export const initUi = () => {
     format: value => value.toFixed(2),
     onInput: value => setPostStrength(value),
   })
+  // Strength of the force layout: scales the repulsion, link springs and
+  // centering that drive the simulation; 1 is the tuned default.
+  const forceControl = sliderControl({
+    label: 'Force',
+    title: 'Force layout strength — how hard the layout pushes boxes apart',
+    min: '0',
+    max: '3',
+    step: '0.05',
+    value: getForceStrength(),
+    format: value => value.toFixed(2),
+    onInput: value => {
+      // Unlike the other sliders, setForceStrength does not render, so sync
+      // the readout by hand; sync() skips the focused slider mid-drag.
+      forceControl.sync(value)
+      setForceStrength(value)
+    },
+  })
 
   // One button cycling surface / grid / both / none (the g / s keys still
   // toggle each independently). Tagged quick so the touch bar carries it.
@@ -581,6 +604,7 @@ export const initUi = () => {
     undoButton,
     redoButton,
     forceButton,
+    forceControl.group,
     curvatureButton,
     curvControl.group,
     scaleControl.group,
@@ -967,6 +991,7 @@ export const initUi = () => {
     help,
     fileInput,
     touchBar,
+    forceControl.popover,
     curvControl.popover,
     scaleControl.popover,
     spacingControl.popover,
