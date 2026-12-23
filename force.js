@@ -13,18 +13,20 @@ import { boxes, links } from './objects'
 import { render } from './render'
 import { record } from './history'
 import { curvature, curvatureMove, dot } from './math'
-import { chartPoly, bounds, boxesOverlap } from './collision'
+import { chartPoly, bounds, boxesOverlap, overlapDepth } from './collision'
 
 const REPULSION = 0.02
 const SPRING = 0.02
 const CENTER_PULL = 0.02
 // Collision is a spring-like penalty: while two boxes overlap, the push scales
-// with how deeply their bounding spheres interpenetrate, so a slight overlap
-// eases apart smoothly and a deep one shoves hard (up to the cap). A constant
-// push instead kept overlapping boxes at the step cap until they overshot the
-// contact distance and scattered into fresh overlaps — big boxes vibrated
-// against each other and the layout never settled. K = 2 with ALPHA = 0.5
-// resolves a slight overlap (depth p) in about one step (step ≈ p).
+// with the minimum translation distance between their outlines (the chart-space
+// overlap depth, see collision.js), so a slight overlap eases apart smoothly
+// and a deep one shoves hard (up to the cap). The depth eases to zero exactly
+// at contact, so the push fades out instead of snapping between 0 and the cap —
+// a constant push kept overlapping boxes at the step cap until they overshot
+// the contact distance and scattered into fresh overlaps, so big boxes
+// vibrated against each other and the layout never settled. K = 2 with
+// ALPHA = 0.5 resolves a slight overlap (depth p) in about one step (step ≈ p).
 const COLLISION_K = 2
 const COLLISION_MAX = 0.3
 const MAX_STEP = 0.04
@@ -173,8 +175,13 @@ const stepSim = () => {
 
   // Size-aware collision: while two boxes overlap, push them apart along the
   // geodesic tangent so the equilibrium never overlaps (the repulsion above is
-  // size-blind). The push scales with the bounding-sphere interpenetration,
-  // capped at COLLISION_MAX, so overlaps ease apart smoothly.
+  // size-blind). The push scales with the minimum translation distance between
+  // the outlines (overlapDepth in collision.js), capped at COLLISION_MAX. That
+  // depth eases smoothly to zero as the outlines just touch, so the push fades
+  // out at contact. (The old bounding-sphere interpenetration was still large
+  // when the outlines touched, so the push snapped between 0 and the cap at
+  // contact and the layout chattered: collision shoved a box out, the springs
+  // eased it back in, and collision shoved it out again.)
   const polys = boxes.map(chartPoly)
   const boundsList = boxes.map(bounds)
   for (let i = 0; i < boxes.length; i++) {
@@ -182,17 +189,8 @@ const stepSim = () => {
       if (!boxesOverlap(polys[i], polys[j], boundsList[i], boundsList[j])) {
         continue
       }
-      const ba = boundsList[i]
-      const bb = boundsList[j]
-      const centreDist = Math.hypot(
-        bb.c[0] - ba.c[0],
-        bb.c[1] - ba.c[1],
-        bb.c[2] - ba.c[2]
-      )
-      const push = Math.min(
-        COLLISION_MAX,
-        COLLISION_K * Math.max(0, ba.r + bb.r - centreDist)
-      )
+      const depth = overlapDepth(polys[i], polys[j])
+      const push = Math.min(COLLISION_K * Math.max(0, depth), COLLISION_MAX)
       if (push <= 0) {
         continue
       }

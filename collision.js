@@ -69,6 +69,97 @@ export const polygonsOverlap = (pa, pb) => {
   return false
 }
 
+// Convex hull of a chart-space polygon (Andrew's monotone chain), returned in
+// counter-clockwise order. The SAT overlap-depth test below needs a convex
+// outline; the concave shapes (note, folder, tab) are hull-ed first so their
+// notches do not produce phantom separating axes. For an already-convex
+// polygon the hull is the polygon itself (minus collinear runs).
+const convexHull = poly => {
+  const pts = [...poly].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const n = pts.length
+  if (n < 3) {
+    return pts
+  }
+  const turn = (o, a, b) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lower = []
+  for (const p of pts) {
+    while (
+      lower.length >= 2 &&
+      turn(lower[lower.length - 2], lower[lower.length - 1], p) <= 0
+    ) {
+      lower.pop()
+    }
+    lower.push(p)
+  }
+  const upper = []
+  for (let i = n - 1; i >= 0; i--) {
+    const p = pts[i]
+    while (
+      upper.length >= 2 &&
+      turn(upper[upper.length - 2], upper[upper.length - 1], p) <= 0
+    ) {
+      upper.pop()
+    }
+    upper.push(p)
+  }
+  // Drop the duplicated end points of the two chains.
+  lower.pop()
+  upper.pop()
+  return lower.concat(upper)
+}
+
+// Minimum translation distance between two chart-space polygons: the smallest
+// overlap depth over every edge-normal axis (separating-axis theorem), i.e. how
+// far the least-penetrating axis would have to slide them apart. Unlike a
+// 1D projection along the line of centres, this eases smoothly to zero exactly
+// at contact, so a collision push built on it fades out instead of snapping
+// between 0 and its cap (which made overlapping boxes chatter). Returns 0 when
+// some axis separates the polygons (no overlap).
+export const overlapDepth = (pa, pb) => {
+  const hullA = convexHull(pa)
+  const hullB = convexHull(pb)
+  let minDepth = Infinity
+  for (const hull of [hullA, hullB]) {
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[i]
+      const b = hull[(i + 1) % hull.length]
+      // Normal of the edge (perpendicular to it).
+      let ax = -(b[1] - a[1])
+      let ay = b[0] - a[0]
+      const len = Math.hypot(ax, ay)
+      if (len < 1e-12) {
+        continue
+      }
+      ax /= len
+      ay /= len
+      let minA = Infinity
+      let maxA = -Infinity
+      for (const p of hullA) {
+        const d = p[0] * ax + p[1] * ay
+        if (d < minA) minA = d
+        if (d > maxA) maxA = d
+      }
+      let minB = Infinity
+      let maxB = -Infinity
+      for (const p of hullB) {
+        const d = p[0] * ax + p[1] * ay
+        if (d < minB) minB = d
+        if (d > maxB) maxB = d
+      }
+      // A gap on this axis means the polygons are separated: no overlap.
+      if (maxA < minB || maxB < minA) {
+        return 0
+      }
+      const depth = Math.min(maxA, maxB) - Math.max(minA, minB)
+      if (depth < minDepth) {
+        minDepth = depth
+      }
+    }
+  }
+  return minDepth
+}
+
 // Ambient bounding sphere: centre plus the max distance from it to an outline
 // point. See the header for why this gates the chart test.
 export const bounds = box => {
