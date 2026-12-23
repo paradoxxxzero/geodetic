@@ -1,6 +1,6 @@
 // Serializable diagram state, shared by undo/redo, autosave and file IO.
 import { boxes, links } from './objects'
-import { curvature, setCurvature } from './math'
+import { curvature, gridPosition, setCurvature, xy } from './math'
 import { clearScene, set, scene, setFog } from './render'
 import { updateBox } from './box'
 import { boxShape } from './shapes'
@@ -51,7 +51,7 @@ export const snapshot = () => ({
 
 // A saved point is usable only when all three coordinates are finite; older
 // or hand-edited files can carry NaN/null from a bad curvature conversion.
-const finitePoint = point =>
+export const finitePoint = point =>
   Array.isArray(point) &&
   point.length >= 3 &&
   point.slice(0, 3).every(value => Number.isFinite(value))
@@ -68,10 +68,16 @@ export const restore = data => {
     Number.isFinite(data.lineWidth) ? data.lineWidth : LINE_WIDTH_DEFAULT
   )
 
-  data.boxes.forEach(box => {
+  data.boxes.forEach((box, i) => {
     boxes.push({
       text: String(box.text ?? ''),
-      center: finitePoint(box.center) ? box.center.slice(0, 3) : [0, 0, 1],
+      // A box without a usable centre lands on the centred grid (the same
+      // fallback the DOT parser uses) rather than the origin, where the force
+      // layout's tangents vanish and a coordinate-less diagram could not
+      // spread out.
+      center: finitePoint(box.center)
+        ? box.center.slice(0, 3)
+        : xy(gridPosition(i, data.boxes.length)),
       color: box.color?.slice(0, 3) ?? null,
       textColor: box.textColor?.slice(0, 3) ?? null,
       fontSize: Number(box.fontSize) || 256,

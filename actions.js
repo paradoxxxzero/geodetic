@@ -10,7 +10,7 @@ import {
 } from './box'
 import { addLink, removeLink, ensureLinkLabel } from './link'
 import { resolveOverlaps } from './collision'
-import { wake, setForceStrength } from './force'
+import { wake, setForceStrength, toggleForce } from './force'
 import {
   curvature,
   setCurvature,
@@ -49,7 +49,7 @@ import { getLineWidth, setLineWidth, LINE_WIDTH_DEFAULT } from './lines'
 import { askText } from './dialog'
 import { resetTheme } from './theme'
 import { record, undo, redo, saveNow } from './history'
-import { restore, snapshot } from './state'
+import { finitePoint, restore, snapshot } from './state'
 import { fromDot } from './dot'
 import { arrowStyle } from './arrow'
 import { boxShape, outlinePoints } from './shapes'
@@ -829,6 +829,9 @@ export const newDiagram = () => {
   set()
   render()
   window.dispatchEvent(new Event('geodetic:diagram-replaced'))
+  // The default molecule carries no coordinates of its own, so settle it with
+  // a one-shot force pass — the same auto-layout a coordinate-less load gets.
+  toggleForce()
 }
 
 // Reset every setting to its default — camera, curvature, grid, surface, grid
@@ -874,11 +877,17 @@ export const downloadDotText = text => {
 // it and keep the user's text.
 export const applyDotText = text => {
   try {
-    const data = { ...snapshot(), ...fromDot(text) }
+    const dot = fromDot(text)
+    const data = { ...snapshot(), ...dot }
     record()
     restore(data)
     saveNow()
     render()
+    // No node carried a pos: the graph is on the grid fallback, so run a
+    // one-shot force pass to settle it into a real layout.
+    if (dot.unpositioned) {
+      toggleForce()
+    }
     return null
   } catch (e) {
     return e instanceof Error ? e.message : 'Could not parse that DOT'
@@ -901,13 +910,28 @@ export const loadDiagram = async file => {
     const text = await file.text()
     // DOT carries no curvature/grid settings, so the live ones are kept and
     // only the graph itself is replaced.
-    const data = looksLikeDot(text)
-      ? { ...snapshot(), ...fromDot(text) }
-      : JSON.parse(text)
+    let data
+    let unpositioned
+    if (looksLikeDot(text)) {
+      const dot = fromDot(text)
+      data = { ...snapshot(), ...dot }
+      unpositioned = dot.unpositioned
+    } else {
+      data = JSON.parse(text)
+      // A JSON diagram whose boxes carry no usable centre relies on the grid
+      // fallback, same as a DOT file without pos.
+      unpositioned =
+        Array.isArray(data.boxes) &&
+        data.boxes.length > 0 &&
+        data.boxes.every(box => !finitePoint(box.center))
+    }
     record()
     restore(data)
     saveNow()
     render()
+    if (unpositioned) {
+      toggleForce()
+    }
     return true
   } catch {
     return false

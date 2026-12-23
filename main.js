@@ -15,6 +15,7 @@ import { rebuildLinkLabels } from './link'
 import { rebuildThemedBoxes } from './box'
 import { initTheme } from './theme'
 import { loadSaved } from './history'
+import { toggleForce } from './force'
 import { initUi } from './ui'
 import { loadAllFonts } from './fonts'
 import './style.css'
@@ -31,7 +32,11 @@ initialize3d()
 set()
 initTheme()
 applyCanvasTheme()
-loadSaved()
+// A fresh session with no saved diagram opens on the default molecule, which
+// carries no coordinates of its own: settle it with a one-shot force pass.
+if (!loadSaved()) {
+  toggleForce()
+}
 
 let lastWidth = 0
 let lastHeight = 0

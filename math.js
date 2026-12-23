@@ -115,6 +115,21 @@ export const chartOf = (point, c = curvature) => {
   return [-point[0] * s, point[1] * s]
 }
 
+// Chart-space position for the index-th of `count` nodes that carry no
+// explicit position, laid out on a centred grid. Shared by the DOT parser
+// (nodes without a `pos` attribute), the default molecule (which has no
+// coordinates of its own) and restore() (saved boxes without a centre), so
+// every coordinate-less diagram starts spread out instead of stacked at the
+// origin — where the force layout's tangents vanish and nothing moves.
+export const gridPosition = (index, count) => {
+  const cols = Math.max(1, Math.ceil(Math.sqrt(count)))
+  const rows = Math.max(1, Math.ceil(count / cols))
+  const spacing = 2
+  const col = index % cols
+  const row = Math.floor(index / cols)
+  return [(col - (cols - 1) / 2) * spacing, (row - (rows - 1) / 2) * spacing]
+}
+
 // An isometry taking the origin (0,0,1) to `target`, mirroring the original
 // hyperbolic/elliptic translations so box orientation is preserved: reflect in
 // the bisector plane, then in the plane containing both points. `c` is the

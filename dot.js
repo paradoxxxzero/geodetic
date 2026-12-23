@@ -9,7 +9,7 @@
 // statements (including chains), attribute lists, default attributes and the
 // three comment styles.
 import { boxes, links } from './objects'
-import { chartOf, xy } from './math'
+import { chartOf, gridPosition, xy } from './math'
 import { DOT_SHAPE_FROM } from './shapes'
 import { DEFAULT_FONT, FONTS } from './fonts'
 
@@ -537,16 +537,6 @@ const stripHtml = value => {
 const labelText = value =>
   value === undefined || value === null ? '' : stripHtml(value)
 
-// Nodes without a pos land on a centred grid in chart units.
-const gridPosition = (index, count) => {
-  const cols = Math.max(1, Math.ceil(Math.sqrt(count)))
-  const rows = Math.max(1, Math.ceil(count / cols))
-  const spacing = 2
-  const col = index % cols
-  const row = Math.floor(index / cols)
-  return [(col - (cols - 1) / 2) * spacing, (row - (rows - 1) / 2) * spacing]
-}
-
 const parseDot = text => {
   const tokens = tokenize(text)
   let pos = 0
@@ -756,6 +746,10 @@ export const fromDot = text => {
   if (!nodes.length) {
     throw new Error('No nodes in DOT file')
   }
+  // True when no node carries a pos, i.e. the graph relies entirely on the
+  // grid fallback. The caller uses this to run a one-shot force pass so the
+  // diagram settles into a real layout instead of staying on the grid.
+  const unpositioned = nodes.every(node => parsePos(node.attrs.pos) === null)
   const indexById = new Map()
   const boxesData = nodes.map((node, i) => {
     indexById.set(node.id, i)
@@ -811,5 +805,5 @@ export const fromDot = text => {
       }
     })
     .filter(Boolean)
-  return { boxes: boxesData, links: linksData }
+  return { boxes: boxesData, links: linksData, unpositioned }
 }

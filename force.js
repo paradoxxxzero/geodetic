@@ -338,3 +338,15 @@ export const pinBoxes = list => {
 }
 export const unpinBoxes = () => pinned.clear()
 export const isPinned = box => pinned.has(box)
+
+// Replacing the diagram (New / file load / DOT apply / undo / redo) invalidates
+// any in-flight layout pass: it was started for the previous diagram and must
+// not keep moving the fresh boxes — especially ones that carry an explicit
+// position. A coordinate-less load starts its own pass right after restore(),
+// by which point this has already stopped the old one, so toggleForce() begins
+// a clean run instead of cancelling the previous one.
+window.addEventListener('geodetic:diagram-replaced', () => {
+  if (running) {
+    stop()
+  }
+})

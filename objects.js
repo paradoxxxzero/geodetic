@@ -1,4 +1,4 @@
-import { xy } from './math'
+import { gridPosition, xy } from './math'
 
 export const boxes = []
 export const links = []
@@ -6,23 +6,22 @@ export const links = []
 // The default diagram is a molecule — ethanol, C2H6O — so a fresh load (and
 // New) opens on something recognisable instead of an abstract sample. Atoms
 // are circles labelled with the element's full name; bonds are plain links.
-// The layout follows the textbook structural drawing: the C–C–O–H backbone
-// runs left to right, the three methyl hydrogens fan around the first carbon
-// and the hydroxyl hydrogen trails the oxygen. The whole molecule is kept
-// compact (and the font a step below the 256 default) so the outer atoms stay
-// near the chart centre, where the hyperbolic foreshortening is gentle and the
-// circles never crowd each other's labels. Nodes carry no colour of their
-// own: faces and labels follow the canvas theme (see box.js).
+// The atoms carry no coordinates of their own: they start on the same centred
+// grid the DOT parser uses for nodes without a pos, and the one-shot force
+// layout (triggered on load and by New) settles them into a spread-out
+// equilibrium. The font is a step below the 256 default so the circles stay
+// compact. Nodes carry no colour of their own: faces and labels follow the
+// canvas theme (see box.js).
 const specs = [
-  { text: 'Carbon', uv: [-1.5, 0] }, // methyl carbon
-  { text: 'Carbon', uv: [0, 0] }, // methylene carbon
-  { text: 'Oxygen', uv: [1.5, 0] }, // hydroxyl oxygen
-  { text: 'Hydrogen', uv: [3, 0] }, // hydroxyl hydrogen
-  { text: 'Hydrogen', uv: [-3, 0] }, // methyl hydrogen, left
-  { text: 'Hydrogen', uv: [-1.5, 1.5] }, // methyl hydrogen, above
-  { text: 'Hydrogen', uv: [-1.5, -1.5] }, // methyl hydrogen, below
-  { text: 'Hydrogen', uv: [0, 1.5] }, // methylene hydrogen, above
-  { text: 'Hydrogen', uv: [0, -1.5] }, // methylene hydrogen, below
+  { text: 'Carbon' }, // methyl carbon
+  { text: 'Carbon' }, // methylene carbon
+  { text: 'Oxygen' }, // hydroxyl oxygen
+  { text: 'Hydrogen' }, // hydroxyl hydrogen
+  { text: 'Hydrogen' }, // methyl hydrogen, left
+  { text: 'Hydrogen' }, // methyl hydrogen, above
+  { text: 'Hydrogen' }, // methyl hydrogen, below
+  { text: 'Hydrogen' }, // methylene hydrogen, above
+  { text: 'Hydrogen' }, // methylene hydrogen, below
 ]
 
 // Molecular bonds are undirected, so every link is plain at both ends. Each
@@ -41,10 +40,10 @@ const sampleLinks = [
 export const resetToDefaults = () => {
   boxes.length = 0
   links.length = 0
-  specs.forEach(({ text, uv }) => {
+  specs.forEach(({ text }, i) => {
     boxes.push({
       text,
-      center: xy(uv),
+      center: xy(gridPosition(i, specs.length)),
       fontSize: 176,
       shape: 'circle',
     })
