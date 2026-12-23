@@ -10,10 +10,10 @@ export let surface
 // the coordinate grid, both in a single program so the grid is always perfectly
 // aligned with (and drawn on top of) the surface. State lives here; actions/UI
 // flip it through the setters below.
-// The shaded sheet is on by default (it used to be visible-but-invisible);
-// the grid stays opt-in, as it always was.
+// Both the shaded sheet and the coordinate grid are on by default, so a fresh
+// load shows the curvature the diagram sits on rather than a bare plane.
 let surfaceShading = true
-let gridEnabled = false
+let gridEnabled = true
 let gridSpacing = 1
 // Until the user drags the spacing slider the grid follows the curvature: the
 // chart is ~30 units across when hyperbolic but only ~1 when spherical, so a
