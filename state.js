@@ -130,4 +130,7 @@ export const restore = data => {
   // flag is an artifact, not a choice, so the current default (on) applies.
   // v2+ saves carry the user's actual toggle state.
   setFog((data.version ?? 1) >= 2 ? Boolean(data.fogEnabled) : true)
+  // The whole diagram was replaced (undo/redo, file load, DOT apply): let the
+  // UI reset controls that track it, like the global scale slider.
+  window.dispatchEvent(new Event('geodetic:diagram-replaced'))
 }

@@ -675,6 +675,59 @@ export const scaleSelected = factor => {
   render()
 }
 
+// Live preview of a global scale — the drag-time half of the Scale slider.
+// Updates each box's font size and rescales its geometry in place, but skips
+// the label re-rasterisation that makes rebuildBox() expensive (~9ms/box). The
+// texture stays stretched until commitBoxScale() re-rasterises it, so a drag
+// stays smooth instead of re-rasterising every label on every input event.
+export const previewScaleAllBoxes = factor => {
+  if (!boxes.length) {
+    return
+  }
+  boxes.forEach(box => {
+    const oldFontSize = box.fontSize ?? 256
+    const fontSize = Math.max(
+      32,
+      Math.min(1024, Math.round(oldFontSize * factor))
+    )
+    box.fontSize = fontSize
+    // Point markers are a fixed world size (POINT_SIZE), not font-driven, so
+    // they don't scale — same as scaleSelected() / rebuildBox().
+    if (box.shape === 'point') {
+      return
+    }
+    // Rescale the outline and world dimensions by the font-size ratio (not the
+    // raw factor) so the geometry always agrees with the font size that the
+    // snapshot and undo will restore. render() rewrites the meshes.
+    const scale = fontSize / oldFontSize
+    if (scale === 1) {
+      return
+    }
+    box.width *= scale
+    box.height *= scale
+    const [cx, cy, cz] = box.center
+    box.points = box.points.map(([x, y, z]) =>
+      surfacePoint({
+        x: cx + scale * (x - cx),
+        y: cy + scale * (y - cy),
+        z: cz + scale * (z - cz),
+      })
+    )
+  })
+  render()
+}
+
+// Re-rasterise every box's label at its current font size — the crisp commit
+// that follows a previewScaleAllBoxes() drag. The geometry is already in place,
+// so this only rebuilds the stretched textures.
+export const commitBoxScale = () => {
+  if (!boxes.length) {
+    return
+  }
+  boxes.forEach(box => rebuildBox(box))
+  render()
+}
+
 const cloneBox = (box, du, dv) => {
   const [u, v] = chartOf(box.center)
   const copy = {
@@ -771,6 +824,7 @@ export const newDiagram = () => {
   resetToDefaults()
   set()
   render()
+  window.dispatchEvent(new Event('geodetic:diagram-replaced'))
 }
 
 export const saveDiagram = () => {

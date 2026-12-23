@@ -38,6 +38,8 @@ import {
   changeLineWidth,
   setBoxColor,
   setBoxFontSize,
+  previewScaleAllBoxes,
+  commitBoxScale,
   setBoxShape,
   setBoxFont,
   resetBoxStyle,
@@ -328,6 +330,8 @@ export const initUi = () => {
     format,
     onInput,
     onValueClick,
+    onGestureStart,
+    onGestureEnd,
     ticks,
   }) => {
     const makeSlider = vertical => {
@@ -340,6 +344,20 @@ export const initUi = () => {
       slider.value = value
       slider.className = vertical ? 'tool-slider vertical' : 'tool-slider'
       slider.addEventListener('input', () => onInput(Number(slider.value)))
+      // onGestureStart/onGestureEnd mark the beginning/end of a drag or key
+      // press so a control can record one undo step per gesture and commit a
+      // live preview when the gesture ends.
+      if (onGestureStart) {
+        slider.addEventListener('pointerdown', onGestureStart)
+        slider.addEventListener('keydown', e => {
+          if (!e.repeat) onGestureStart()
+        })
+      }
+      if (onGestureEnd) {
+        slider.addEventListener('pointerup', onGestureEnd)
+        slider.addEventListener('pointercancel', onGestureEnd)
+        slider.addEventListener('keyup', onGestureEnd)
+      }
       return slider
     }
 
@@ -433,6 +451,46 @@ export const initUi = () => {
       [1, 'S'],
     ],
   })
+  // Global box-size scale: dragging scales every box relative to the current
+  // sizes; the readout is the cumulative factor. One undo step per drag. The
+  // drag runs a cheap geometry-only preview; releasing re-rasterises the labels
+  // crisply (commitBoxScale).
+  let scaleLast = 1
+  let scaleRecordPending = false
+  let scaleDirty = false
+  const scaleControl = sliderControl({
+    label: 'Scale',
+    title: 'Scale every box — drag to grow or shrink the whole diagram',
+    min: '0.25',
+    max: '4',
+    step: '0.01',
+    value: 1,
+    format: value => `${value.toFixed(2)}×`,
+    onInput: value => {
+      // Keep the readout tracking the drag live; sync() skips the focused
+      // slider, so it never fights the in-progress gesture.
+      scaleControl.sync(value)
+      const factor = value / scaleLast
+      scaleLast = value
+      if (Math.abs(factor - 1) > 1e-6) {
+        if (scaleRecordPending) {
+          record()
+          scaleRecordPending = false
+        }
+        previewScaleAllBoxes(factor)
+        scaleDirty = true
+      }
+    },
+    onGestureStart: () => {
+      scaleRecordPending = true
+    },
+    onGestureEnd: () => {
+      if (scaleDirty) {
+        scaleDirty = false
+        commitBoxScale()
+      }
+    },
+  })
   // Grid spacing: the slider shows the effective spacing, which follows the
   // curvature until pinned. Dragging pins it; clicking the readout un-pins.
   const spacingControl = sliderControl({
@@ -522,6 +580,10 @@ export const initUi = () => {
     curvControl.control,
     curvControl.valueEl,
     curvControl.trigger,
+    scaleControl.labelEl,
+    scaleControl.control,
+    scaleControl.valueEl,
+    scaleControl.trigger,
     separator(),
     // Navigation: interaction modes and recentering.
     ...modeButtons,
@@ -937,5 +999,13 @@ export const initUi = () => {
   onSelectionChange(refresh)
   window.addEventListener('geodetic:mode', refresh)
   window.addEventListener('geodetic:force', refresh)
+  // The diagram was replaced (New / load / undo / redo / DOT apply): the scale
+  // slider's cumulative factor no longer applies, so reset it to 1×.
+  window.addEventListener('geodetic:diagram-replaced', () => {
+    scaleLast = 1
+    scaleRecordPending = false
+    scaleDirty = false
+    scaleControl.sync(1)
+  })
   refresh()
 }
