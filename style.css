@@ -475,6 +475,32 @@ select.tool-select option {
   cursor: pointer;
 }
 
+.dot-editor {
+  box-sizing: border-box;
+  width: min(42rem, 92vw);
+  max-height: 82vh;
+}
+
+.dot-editor textarea {
+  flex: 1;
+  min-height: 38vh;
+  resize: vertical;
+  padding: 0.5rem;
+  border: 1px solid var(--ui-border);
+  background: rgb(127 127 127 / 10%);
+  color: var(--ui-fg);
+  font-family: ui-monospace, 'Fira Code', monospace;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  white-space: pre;
+  overflow: auto;
+}
+
+.dot-error {
+  color: #e5484d;
+  font-size: 0.8rem;
+}
+
 /* ---- Transform handles on the selected box ---- */
 .handles {
   position: fixed;
@@ -648,5 +674,21 @@ select.tool-select option {
     left: 8px;
     max-width: none;
     transform: none;
+  }
+
+  /* The DOT editor takes the whole viewport on phones so the textarea is
+     comfortable to edit. */
+  .dot-editor {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 12px
+      calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .dot-editor textarea {
+    min-height: 0;
   }
 }

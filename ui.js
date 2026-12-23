@@ -48,13 +48,15 @@ import {
   redoAction,
   newDiagram,
   saveDiagram,
-  saveDotDiagram,
+  downloadDotText,
+  applyDotText,
   loadDiagram,
   exportImage,
   duplicateSelected,
   alignSelected,
   distributeSelected,
 } from './actions'
+import { toDot } from './dot'
 import { getGridEnabled, getGridSpacing, getSurfaceShading } from './surface'
 import { getLineWidth } from './lines'
 import { ARROW_STYLES, arrowStyle } from './arrow'
@@ -95,6 +97,66 @@ const toast = message => {
   node.classList.add('visible')
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => node.classList.remove('visible'), 2000)
+}
+
+// The DOT source editor: shows the current diagram as Graphviz DOT, lets the
+// user edit or paste it, and applies it back to the diagram. The toolbar's DOT
+// button opens this editor; downloading the text lives here too.
+const openDotEditor = () => {
+  const overlay = el('div', 'dialog-overlay')
+  const panel = el('div', 'dialog dot-editor')
+
+  const hint = el('label', null, 'Graphviz DOT — edit or paste, then apply.')
+  const textarea = el('textarea')
+  textarea.value = toDot()
+  textarea.spellcheck = false
+  const error = el('div', 'dot-error')
+  error.hidden = true
+
+  const buttons = el('div', 'dialog-buttons')
+  const applyButton = el('button', null, 'Apply')
+  const downloadButton = el('button', null, 'Download')
+  const cancelButton = el('button', null, 'Cancel')
+  for (const b of [applyButton, downloadButton, cancelButton]) {
+    b.type = 'button'
+  }
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey, true)
+    overlay.remove()
+  }
+  const onKey = event => {
+    // App shortcuts must not fire while typing, but the textarea's native
+    // editing (including newlines) still has to work.
+    event.stopPropagation()
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close()
+    }
+  }
+
+  applyButton.addEventListener('click', () => {
+    const problem = applyDotText(textarea.value)
+    if (problem) {
+      error.textContent = problem
+      error.hidden = false
+    } else {
+      close()
+      toast('Diagram applied')
+    }
+  })
+  downloadButton.addEventListener('click', () => {
+    downloadDotText(textarea.value)
+    toast('DOT exported')
+  })
+  cancelButton.addEventListener('click', close)
+
+  buttons.append(applyButton, downloadButton, cancelButton)
+  panel.append(hint, textarea, error, buttons)
+  overlay.append(panel)
+  document.body.append(overlay)
+  document.addEventListener('keydown', onKey, true)
+  textarea.focus()
 }
 
 export const initUi = () => {
@@ -492,10 +554,7 @@ export const initUi = () => {
       saveDiagram()
       toast('Diagram saved')
     }),
-    button('DOT', 'Download the diagram as Graphviz DOT', () => {
-      saveDotDiagram()
-      toast('DOT exported')
-    }),
+    button('DOT', 'Edit the diagram as Graphviz DOT', openDotEditor),
     button('Open', 'Load a diagram from a JSON or DOT file', () =>
       fileInput.click()
     ),

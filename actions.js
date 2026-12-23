@@ -43,7 +43,7 @@ import { setLineWidth } from './lines'
 import { askText } from './dialog'
 import { record, undo, redo, saveNow } from './history'
 import { restore, snapshot } from './state'
-import { toDot, fromDot } from './dot'
+import { fromDot } from './dot'
 import { arrowStyle } from './arrow'
 import { boxShape, outlinePoints } from './shapes'
 
@@ -781,10 +781,26 @@ export const saveDiagram = () => {
   download('geodetic-diagram.json', URL.createObjectURL(blob), true)
 }
 
-export const saveDotDiagram = () => {
-  saveNow()
-  const blob = new Blob([toDot()], { type: 'text/vnd.graphviz' })
+export const downloadDotText = text => {
+  const blob = new Blob([text], { type: 'text/vnd.graphviz' })
   download('geodetic-diagram.dot', URL.createObjectURL(blob), true)
+}
+
+// Replace the graph from DOT text (the editor's Apply). As with a file load,
+// the live curvature/grid settings are kept and only the graph is replaced.
+// Returns null on success, or the parse error message so the editor can show
+// it and keep the user's text.
+export const applyDotText = text => {
+  try {
+    const data = { ...snapshot(), ...fromDot(text) }
+    record()
+    restore(data)
+    saveNow()
+    render()
+    return null
+  } catch (e) {
+    return e instanceof Error ? e.message : 'Could not parse that DOT'
+  }
 }
 
 // A DOT file announces itself with a strict/digraph/graph header (possibly
