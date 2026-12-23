@@ -4,10 +4,11 @@
 //   scanline  — Futuristic: a faint horizontal holo sheen.
 //   vignette  — Blueprint: a soft darkening at the edges, like a framed sheet.
 //
-// The scene is drawn into `sceneTex`; bloom runs a separable Gaussian at half
-// resolution (cheap and soft), then a composite pass mixes everything back to
-// the default framebuffer. When no effect is active the renderer skips this
-// entirely and draws straight to the screen.
+// The scene is drawn into a multisampled buffer, resolved into `sceneTex`, then
+// a composite pass mixes everything back to the default framebuffer. With no
+// effect active the composite is a plain 1:1 copy; the offscreen path runs
+// regardless so the multisample count stays under our control — the default
+// framebuffer's is browser-picked and thin strokes alias at that.
 import { Program } from './program'
 
 const QUAD_VS = /* glsl */ `#version 300 es
@@ -172,8 +173,9 @@ export const createPostFX = gl => {
   gl.bindVertexArray(null)
 
   // MAX_SAMPLES can be 0 (no multisample support at all); never force a
-  // sample count the device did not report.
-  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0)
+  // sample count the device did not report. 8 is the ceiling: past it the
+  // bandwidth cost outweighs the smoothing on thin strokes.
+  const samples = Math.min(8, gl.getParameter(gl.MAX_SAMPLES) || 0)
   let scene = null
   let msaa = null
   let blurA = null

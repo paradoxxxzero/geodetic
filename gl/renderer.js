@@ -161,27 +161,31 @@ const drawChildren = camera => {
   })
 }
 
+// Effect amounts for the plain (no-style) draw: the present pass is then a
+// 1:1 copy of the resolved scene, with no bloom/scanline/vignette.
+const PLAIN_EFFECT = { bloom: 0, scanline: 0, vignette: 0 }
+
 export const drawScene = camera => {
   if (!gl || !camera) {
     return
   }
+  // The scene always goes through the multisampled offscreen buffer, even with
+  // no effect active: the default framebuffer's sample count is browser-picked
+  // (commonly 4x) and thin strokes alias at that, while the offscreen buffer's
+  // is ours to raise (see post.js). The scene pass keeps blending on (the
+  // backdrop blends over the clear colour); the post passes disable it
+  // themselves.
+  postFX.bindScene()
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  drawChildren(camera)
+  // Resolve the multisampled buffer into the plain texture the passes read.
+  postFX.resolve()
   if (postEffect) {
-    // Render the scene offscreen, run the requested effects, composite to the
-    // screen. The scene pass keeps blending on (the backdrop blends over the
-    // clear colour); the post passes disable it themselves.
-    postFX.bindScene()
-    gl.clear(gl.COLOR_BUFFER_BIT)
-    drawChildren(camera)
-    // Resolve the multisampled buffer into the plain texture the passes read.
-    postFX.resolve()
     if (postEffect.bloom) {
       postFX.bloom()
     }
     postFX.present(postEffect)
-    return
+  } else {
+    postFX.present(PLAIN_EFFECT)
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  gl.viewport(0, 0, canvas.width, canvas.height)
-  gl.clear(gl.COLOR_BUFFER_BIT)
-  drawChildren(camera)
 }
